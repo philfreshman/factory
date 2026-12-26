@@ -263,7 +263,7 @@ async function main() {
         hookSpecificOutput: {
             hookEventName: "PreToolUse",
             permissionDecision: "ask",
-            permissionDecisionReason: `${reason} A human decides on this (.claude/rules/human-gates.md).`,
+            permissionDecisionReason: `${reason} A human decides on this (.claude/rules/factory/human-gates.md).`,
         },
     };
     process.stdout.write(JSON.stringify(answer));
