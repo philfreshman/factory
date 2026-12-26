@@ -15,8 +15,8 @@ import { watchChange } from "@/lib/change-client";
 /** What the person does in the panel. It has to survive a reload while Claude Code works. */
 interface PanelState extends Pick<ChangeRequest, "model" | "effort"> {
     isOpen: boolean;
-    /** The start of the request, from the button that opened the panel. */
-    about: string;
+    /** The start of the draft that a button wrote. The person may have changed it since. */
+    prompt: string;
     draft: string;
 }
 
@@ -25,14 +25,14 @@ interface ChangeContextValue extends PanelState {
     state: ChangeState | null;
     updatePanel: (changes: Partial<PanelState>) => void;
     /** Opens the panel, or leads back to it when it is open. */
-    openPanel: (changes?: Pick<PanelState, "about">) => void;
+    openPanel: (prompt?: string) => void;
     input: RefObject<HTMLTextAreaElement | null>;
 }
 
 const PANEL_KEY = "factory-change-panel";
 const CLOSED_PANEL: PanelState = {
     isOpen: false,
-    about: "",
+    prompt: "",
     draft: "",
     model: "claude-opus-5-6",
     effort: "high",
@@ -60,8 +60,8 @@ function WatchingProvider({ children }: { children: ReactNode }) {
     }, []);
     const input = useRef<HTMLTextAreaElement>(null);
     const openPanel = useCallback<ChangeContextValue["openPanel"]>(
-        (changes) => {
-            updatePanel({ ...changes, isOpen: true });
+        (prompt) => {
+            updatePanel((current) => ({ ...startDraft(current, prompt), isOpen: true }));
             input.current?.focus();
         },
         [updatePanel],
@@ -71,6 +71,16 @@ function WatchingProvider({ children }: { children: ReactNode }) {
         [panel, state, updatePanel, openPanel],
     );
     return <ChangeContext value={value}>{children}</ChangeContext>;
+}
+
+/** Replaces the start that another button wrote, and keeps what the person wrote. */
+function startDraft(panel: PanelState, prompt: string | undefined): Partial<PanelState> {
+    if (prompt === undefined) {
+        return {};
+    }
+    const isUntouched = panel.draft.startsWith(panel.prompt);
+    const written = isUntouched ? panel.draft.slice(panel.prompt.length) : panel.draft;
+    return { prompt, draft: prompt + written };
 }
 
 /** `null` where no server can start Claude Code, such as in a build. */

@@ -51,10 +51,15 @@ function OpenPanel({ state }: { state: ChangeState }) {
     );
 }
 
-/** Gives the focus back at the end, unless the person has moved it to the page. */
-function useFocusWhileOpen(input: RefObject<HTMLElement | null> | undefined): void {
+/**
+ * Starts behind the text that is already there. Gives the focus back at the end, unless the person
+ * has moved it to the page.
+ */
+function useFocusWhileOpen(input: RefObject<HTMLTextAreaElement | null> | undefined): void {
     useEffect(() => {
         const opener = document.activeElement;
+        const textEnd = input?.current?.value.length ?? 0;
+        input?.current?.setSelectionRange(textEnd, textEnd);
         input?.current?.focus();
         return () => {
             if (document.activeElement === document.body && opener instanceof HTMLElement) {

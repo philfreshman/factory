@@ -75,9 +75,11 @@ const openPanel = () => {
 it("sends what the person wants, with what is selected", async () => {
     await open(IDLE);
     const panel = await openPanel();
-    const input = await panel.findByLabelText(/change the agent builder/);
+    const input = panel.getByRole("textbox") as HTMLTextAreaElement;
+    expect(input.value).toBe(PROMPT);
+    expect(input.selectionStart).toBe(PROMPT.length);
     expect((panel.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(input, { target: { value: "Be brief " } });
+    fireEvent.change(input, { target: { value: `${PROMPT}Be brief ` } });
     fireEvent.click(panel.getByRole("button", { name: "Send" }));
 
     await waitFor(() =>
@@ -88,7 +90,25 @@ it("sends what the person wants, with what is selected", async () => {
             },
         ]),
     );
-    await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe(""));
+    await waitFor(() => expect(input.value).toBe(""));
+});
+
+it("sends with Enter, but not with Shift, in a composed character or without a text", async () => {
+    await open(IDLE);
+    const input = (await openPanel()).getByRole("textbox");
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.change(input, { target: { value: `${PROMPT}Be brief` } });
+    // `false` means that the browser doesn't add a line.
+    expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(true);
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(sent).toEqual([]);
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+    await waitFor(() =>
+        expect(sent.map(({ body }) => body)).toEqual([
+            expect.objectContaining({ request: `${PROMPT}Be brief` }),
+        ]),
+    );
 });
 
 it("sends the model and the effort that the person chose, also after a reload", async () => {
@@ -111,15 +131,20 @@ it("sends the model and the effort that the person chose, also after a reload", 
 
 it("leaves the page usable, and stays open on the next one", async () => {
     await open(IDLE);
-    await openPanel();
+    const input = (await openPanel()).getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: `${PROMPT}Be brief` } });
     // A modal dialog would hide the page from the roles.
     expect(screen.getByRole("main")).toBeTruthy();
     act(() => {
         window.location.hash = "#/rules/code";
     });
     await screen.findByRole("heading", { level: 1, name: "code" });
-    const panel = await openPanel();
-    expect(panel.getByLabelText(/change the rule code/)).toBe(document.activeElement);
+    await openPanel();
+    expect(input).toBe(document.activeElement);
+    // The start follows the page, and what the person wrote stays.
+    expect(input.value).toBe(
+        "In the factory, change the rule `code` (plugin/rules/code.md): Be brief",
+    );
 });
 
 it("closes with Escape, and gives the focus back", async () => {

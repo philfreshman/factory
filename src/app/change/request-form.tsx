@@ -3,10 +3,12 @@ import { useId } from "react";
 import type { KeyboardEvent, ReactNode, SubmitEvent } from "react";
 import { useChange } from "@/app/change/change-context";
 import { ModelMenu } from "@/app/change/model-menu";
-import { InlineMarkdown } from "@/app/markdown";
 import type { ChangeRequest, ChangeState } from "@/change-types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+
+/** How browsers mark a key that goes to an input method. */
+const COMPOSING_KEY_CODE = 229;
 
 interface RequestFormProps {
     status: ChangeState["status"];
@@ -16,20 +18,22 @@ interface RequestFormProps {
     closeButton: ReactNode;
 }
 
-/** Where the person writes, with what the request is about above it and the model below it. */
+/** Where the person writes, with the model below it. */
 export function RequestForm({ status, onSend, onCancel, closeButton }: RequestFormProps) {
     const change = useChange();
     const id = useId();
     if (!change) {
         return null;
     }
-    const { about, draft, model, effort, input, updatePanel } = change;
+    const { prompt, draft, model, effort, input, updatePanel } = change;
     const isRunning = status === "running";
-    const canSend = !isRunning && draft.trim() !== "";
+    const request = draft.trim();
+    const hasText = request !== "" && request !== prompt.trim();
+    const canSend = !isRunning && hasText;
     const send = async (event: SubmitEvent) => {
         event.preventDefault();
-        if (canSend && (await onSend({ request: about + draft.trim(), model, effort }))) {
-            updatePanel({ about: "", draft: "" });
+        if (canSend && (await onSend({ request, model, effort }))) {
+            updatePanel({ prompt: "", draft: "" });
         }
     };
     return (
@@ -39,7 +43,7 @@ export function RequestForm({ status, onSend, onCancel, closeButton }: RequestFo
                     htmlFor={id}
                     className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
                 >
-                    <InlineMarkdown text={about.trim() || defaultLabel(status)} hasLinks={false} />
+                    {labelFor(status)}
                 </label>
                 {closeButton}
             </div>
@@ -50,7 +54,7 @@ export function RequestForm({ status, onSend, onCancel, closeButton }: RequestFo
                     value={draft}
                     placeholder="Describe a change or ask a question"
                     onChange={(event) => updatePanel({ draft: event.target.value })}
-                    onKeyDown={submitWithShortcut}
+                    onKeyDown={submitWithEnter}
                     className="max-h-60 resize-none border-0 bg-transparent px-3 pt-2.5 focus-visible:ring-0 dark:bg-transparent"
                 />
                 <div className="flex justify-end p-2 pt-0">
@@ -63,7 +67,7 @@ export function RequestForm({ status, onSend, onCancel, closeButton }: RequestFo
                             type="submit"
                             size="icon-sm"
                             aria-label="Send"
-                            title="Send (⌘ or Ctrl + Enter)"
+                            title="Send (Enter). Shift + Enter starts a new line."
                             disabled={!canSend}
                         >
                             <ArrowUpIcon />
@@ -78,14 +82,19 @@ export function RequestForm({ status, onSend, onCancel, closeButton }: RequestFo
     );
 }
 
-function defaultLabel(status: ChangeState["status"]): string {
+function labelFor(status: ChangeState["status"]): string {
     return status === "idle" ? "What should change in the factory?" : "Answer, or ask for more";
 }
 
-/** Enter alone makes a new line, as a request can have several. */
-function submitWithShortcut(event: KeyboardEvent<HTMLTextAreaElement>): void {
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
+/** Shift and Enter make a new line, as in other chats. */
+function submitWithEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key !== "Enter" || event.shiftKey) {
+        return;
+    }
+    event.preventDefault();
+    // Enter also confirms a composed character, such as in Japanese. Safari tells only the code.
+    const isComposing = event.nativeEvent.isComposing || event.keyCode === COMPOSING_KEY_CODE;
+    if (!isComposing && !event.repeat) {
         event.currentTarget.form?.requestSubmit();
     }
 }
