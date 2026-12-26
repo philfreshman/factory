@@ -33,7 +33,17 @@ async function startServer(root: string): Promise<ViteDevServer> {
     onTestFinished(() => server.close());
     await server.listen();
     await server.transformRequest("/main.js");
+    await untilQuiet(server);
     return server;
+}
+
+/** macOS may still report files that were written just before the server started to watch. */
+async function untilQuiet(server: ViteDevServer): Promise<void> {
+    let lastEvent = Date.now();
+    server.watcher.on("all", () => {
+        lastEvent = Date.now();
+    });
+    await vi.waitFor(() => expect(Date.now() - lastEvent).toBeGreaterThan(QUIET_MS), WAIT);
 }
 
 async function servedCode(server: ViteDevServer): Promise<string> {
