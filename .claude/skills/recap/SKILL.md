@@ -9,10 +9,10 @@ Follow `.claude/rules/reports.md`. Work from the reports of the stages in this c
 
 ## 1. Comment on the issue
 
-Post one comment, short enough to read on a phone. If an earlier run left one, post a new one, so that the history stays true.
+Post one comment, or on the pull request if there is no issue. Keep it short enough to read on a phone. If an earlier run left one, post a new one, so that the history stays true.
 
 ```markdown
-**<Ready for review: #pull-request | Blocked: the reason in one sentence>**
+**<Ready for review: #pull-request | Not approved after 3 rounds: #pull-request | Blocked: the reason in one sentence>**
 
 <What is different now, in two or three sentences.>
 
@@ -34,10 +34,10 @@ If you hesitate between certain and uncertain, it is uncertain.
 
 ## 3. Update the watch list
 
-Its place and format are in `.claude/skills/refine/watch-list.md`.
+Its place, its format and the meaning of each state are in `.claude/skills/refine/watch-list.md`.
 
 1. Add one to the number of runs.
-2. If the list has the same mistake already, add this run to it, also when it is certain by now. Two entries are the same when one change would prevent both. Otherwise add the uncertain ones as new.
-3. Set the state to `due` for an entry that two runs have seen, and for one that lost data, leaked a secret or reached users. An entry that is `declined` stays so.
+2. Compare every finding with the list, also the certain ones. Two are the same when one change would prevent both. If the list has it, add this run to the entry. Otherwise add it if it is uncertain.
+3. Set the state of each entry that you touched. A finding whose entry is `declined` or `accepted` is settled, so don't report it as certain.
 
-Done when every finding of the run is sorted. Report the certain findings, each with its cause, its evidence in the run and the fix, then what is due on the watch list, and the number of runs.
+Done when every finding of the run is sorted. Report the certain findings, each with its cause, its evidence in the run and the fix, then what is `due` on the list, and how many runs have ended since the last refine.

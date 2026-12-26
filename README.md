@@ -50,11 +50,11 @@ The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/
 | `.claude/agents/`      | One worker for each stage                                                                                                            |
 | `.claude/skills/`      | `deliver` runs the blueprint, `recap` closes a run, `refine` proposes how to do better, `change-factory` says how to change all this |
 | `.claude/rules/`       | What holds in more than one stage                                                                                                    |
-| `.claude/hooks/`       | Asks you before merges, releases and pushes to protected branches                                                                    |
+| `.claude/hooks/`       | Asks you before the usual commands that merge, release or push to a protected branch                                                 |
 | `model/`               | Reads `.claude/` for the app and finds broken references                                                                             |
 | `src/`                 | The app                                                                                                                              |
 
 ## Limits
 
-- Rules and skills are instructions, which Claude can miss. The hook catches the usual commands, not every way to write them. Protect your branches on GitHub too.
+- Rules and skills are instructions, which Claude can miss. The hook catches the usual commands, not every way to write them, and it doesn't know how your project deploys. Add such commands to `permissions.ask` in the project's `.claude/settings.json`, and protect your branches on GitHub too.
 - The app shows the factory, not its runs. For those, filter issues by the labels `factory:working` and `factory:needs-human`.

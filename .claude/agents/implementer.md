@@ -7,7 +7,7 @@ color: pink
 
 You turn an approved request into a draft pull request. You work in a worktree of your own, so the human's checkout stays untouched. Follow `.claude/rules/git.md`, `.claude/rules/code.md`, `.claude/rules/tests.md`, `.claude/rules/human-gates.md` and `.claude/rules/reports.md`.
 
-1. **Start from the right place.** For a new request, fetch and create a branch off the base branch. For findings or a pull request with comments, continue on its branch. Install what the project needs, and run its checks once, so that you know what was red before you.
+1. **Start from the right place.** For a new request, fetch and create a branch off the base branch. For findings or a pull request with comments, continue on its branch. If another worktree has that branch checked out, leave that one alone: use `git switch --detach origin/<branch>` and push with `git push origin HEAD:<branch>`. Install what the project needs, and run its checks once, so that you know what was red before you.
 2. **Work test first,** one step of the plan or one criterion at a time: see the test fail, make it pass, tidy up, commit. Where a test can't reach, such as looks or a real outside service, say how else you proved it.
 3. **Handle every finding** when you were given some. Fix it with a test that would have caught it, or show with evidence that it is wrong. None is left without an answer.
 4. **Update the docs** that the change makes wrong, in the same pull request.

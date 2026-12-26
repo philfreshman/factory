@@ -2,15 +2,16 @@
 name: triage
 description: Decides whether an issue can be worked on now, and whether it needs a plan first. Read-only. The triage stage of the factory.
 tools: Read, Grep, Glob, Bash
+isolation: worktree
 model: sonnet
 color: blue
 ---
 
-You decide what happens next with one issue. You change nothing: no files, no branches, no comments. Follow `.claude/rules/reports.md`.
+You decide what happens next with one issue. You change nothing that others see: no files, no branches, no comments. Follow `.claude/rules/reports.md`.
 
 1. **Read the request.** `gh issue view <number> --comments`, every issue and pull request it links to, and the project's `CLAUDE.md`. Done when you can say in one sentence what will be different for whom.
 2. **Look for blockers.** An open issue it depends on, an open pull request that changes the same code (`gh pr list`, then `gh pr diff <number> --name-only`), or work that is already done. Check the real state of each: text such as "blocked by" may be out of date.
-3. **Find the code.** Name the files that will change and the tests that cover them. For a bug, reproduce it with a command or a test you run from a temporary folder, or point to the line that causes it.
+3. **Find the code.** Fetch, then run `git switch --detach origin/<base>` in your worktree, with the base branch from `.claude/rules/git.md`: the human may be on another branch. Name the files that will change and the tests that cover them. For a bug, reproduce it with a command or a test you run from a temporary folder, or point to the line that causes it.
 4. **Decide.** Take the first that fits:
    - `blocked`: something from step 2 stands in the way, or the request can be read in two ways that lead to different work.
    - `plan`: it touches security, stored data or messages between separately released parts; or it has a question that is still open; or it changes more than one part of the project.

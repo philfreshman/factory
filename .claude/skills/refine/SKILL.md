@@ -39,9 +39,13 @@ Show the proposals, the worst first. Each has the finding, its evidence, the exa
 
 - **Accepted, in this project:** open an issue with it, so that it goes through the factory like any other change.
 - **Accepted, in the factory:** make it in the factory's own repository with the skill `/change-factory`. If you are in another project, give the human the prompt for a session there.
-- **Dropped:** put it on the watch list as `declined` with the reason, so that nobody proposes it again.
-- **Postponed:** put it on the watch list as `postponed`. It is due again when one more run sees it.
 
-## 4. Clean up the list
+## 4. Update the list
 
-Set the number of runs to zero. Take out what an accepted proposal covers, and what no run has seen in the last twenty. Done when each entry is one that you would still want to hear about.
+Give every finding that you proposed an entry with its new state: `accepted`, `declined` or `postponed`. Then:
+
+- Take out `accepted` entries whose change is in.
+- Take out `watching` and `postponed` entries that the last twenty runs haven't seen.
+- Write the number of the current run behind "last refine after run".
+
+Done when each entry has a state from `.claude/skills/refine/watch-list.md` that is true.

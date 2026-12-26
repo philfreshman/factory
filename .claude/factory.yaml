@@ -19,12 +19,12 @@ stages:
     inputs:
       - The number or URL of an issue or a pull request.
     outputs:
-      - A draft pull request that passed review, or a clear blocker.
+      - A draft pull request with the verdict of the review, or a clear blocker.
     stages:
       - id: delivery-start
         name: Start
         kind: start
-        summary: The foreman reads the request and marks the issue as being worked on.
+        summary: The foreman reads the request, looks for work from an earlier run, and marks the issue as being worked on.
 
       - id: triage
         name: Triage
@@ -55,9 +55,12 @@ stages:
         color: pink
         summary: Makes the change in its own worktree, with tests, and opens or updates the draft pull request.
         inputs:
-          - The issue with the report of triage, the approved plan, or the findings of the review.
+          - The issue, and the report of triage.
+          - The approved plan with the human's answers, if there is one.
+          - The branch and the pull request with its comments, if there is work to continue.
+          - The findings of the review, if it asked for changes.
         outputs:
-          - A pushed branch with a draft pull request, and what could not be verified.
+          - "A result: `pushed` with the branch, the draft pull request and an answer to each finding, or `blocked` with the reason."
 
       - id: review
         name: Review
@@ -66,7 +69,8 @@ stages:
         color: purple
         summary: Holds the change against the issue and the project's standards, without having seen how it was made.
         inputs:
-          - The issue and the diff. Nothing from the implementer's own account.
+          - The issue, and the name of the branch.
+          - From the second round on, the findings of the round before, each with the implementer's answer. Nothing else from the implementer's own account.
         outputs:
           - "A verdict: `approved` or `changes`, with findings that each name a file, a line and a failure."
 
@@ -84,7 +88,7 @@ stages:
     inputs:
       - The reports of every stage.
     outputs:
-      - One comment on the issue.
+      - One comment on the issue, or on the pull request if there is no issue.
       - The certain findings, each with its cause, its evidence and the fix.
       - The watch list with the uncertain findings, which of them are due, and the number of runs since the last refine.
 
@@ -113,11 +117,15 @@ transitions:
 
   - from: delivery-start
     to: triage
-    when: The request is an issue.
+    when: The request is an issue without a branch or pull request from an earlier run.
 
   - from: delivery-start
     to: implement
-    when: The request is a pull request with comments to act on.
+    when: There is a branch or a pull request with something left to do, such as open findings, comments or a missing part.
+
+  - from: delivery-start
+    to: review
+    when: There is a pull request with nothing left to do, and nobody has reviewed its last commit.
 
   - from: triage
     to: plan
@@ -136,13 +144,17 @@ transitions:
     when: The human approved the plan.
     gate: The human approves the plan and answers its questions.
 
+  - from: plan
+    to: delivery-end
+    when: The human dropped the plan.
+
   - from: implement
     to: review
-    when: The branch is pushed and the project's own checks pass on it.
+    when: The result is `pushed`. The project's own checks pass, or what is red was red before.
 
   - from: implement
     to: delivery-end
-    when: The implementer reports a blocker that only a human can remove.
+    when: The result is `blocked`, because only a human can go on.
 
   - from: review
     to: implement
