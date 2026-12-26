@@ -1,0 +1,12 @@
+/* Outside of a layer, so that it wins over the library's layer no matter which file loads first. */
+
+.graph-canvas {
+    /* The library follows the system here, and the app follows its own theme. */
+    color-scheme: inherit;
+    --xy-background-color: var(--canvas);
+    --xy-attribution-background-color: transparent;
+}
+
+.graph-canvas .react-flow__attribution a {
+    color: color-mix(in oklch, var(--foreground) 70%, transparent);
+}

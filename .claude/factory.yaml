@@ -1,0 +1,183 @@
+# The blueprint: which stages a request goes through, who does each one, and what decides the next.
+# The skill `deliver` follows this file, and the app draws it. Say a thing about the flow only here.
+
+name: factory
+description: Takes a GitHub issue to a reviewed draft pull request.
+foreman: deliver
+
+stages:
+  - id: start
+    name: Start
+    kind: start
+    summary: A person types `/deliver` with an issue, or with a pull request that needs changes.
+    integrations: [claude-code, github]
+
+  - id: delivery
+    name: Delivery
+    kind: group
+    summary: Everything between the request and the draft pull request. The foreman runs one stage at a time and picks the next.
+    inputs:
+      - The number or URL of an issue or a pull request.
+    outputs:
+      - A draft pull request with the verdict of the review, or a clear blocker.
+    stages:
+      - id: delivery-start
+        name: Start
+        kind: start
+        summary: The foreman reads the request, looks for work from an earlier run, and marks the issue as being worked on.
+
+      - id: triage
+        name: Triage
+        kind: work
+        worker: triage
+        color: blue
+        summary: Finds out whether the work can start, how big it is, and which code it touches.
+        inputs:
+          - The issue with its comments and linked issues.
+        outputs:
+          - "A verdict: `implement`, `plan` or `blocked`, with the reason and the files involved."
+
+      - id: plan
+        name: Plan
+        kind: work
+        worker: planner
+        color: orange
+        summary: Writes a short plan with acceptance criteria and answers what the issue left open.
+        inputs:
+          - The issue and the report of triage.
+        outputs:
+          - Steps that can be committed one by one, acceptance criteria, and questions for the human.
+
+      - id: implement
+        name: Implement
+        kind: work
+        worker: implementer
+        color: pink
+        summary: Makes the change in its own worktree, with tests, and opens or updates the draft pull request.
+        inputs:
+          - The issue, and the report of triage.
+          - The approved plan with the human's answers, if there is one.
+          - The branch and the pull request with its comments, if there is work to continue.
+          - The findings of the review, if it asked for changes.
+        outputs:
+          - "A result: `pushed` with the branch, the draft pull request and an answer to each finding, or `blocked` with the reason."
+
+      - id: review
+        name: Review
+        kind: work
+        worker: reviewer
+        color: purple
+        summary: Holds the change against the issue and the project's standards, without having seen how it was made.
+        inputs:
+          - The issue, and the name of the branch.
+          - From the second round on, the findings of the round before, each with the implementer's answer. Nothing else from the implementer's own account.
+        outputs:
+          - "A verdict: `approved` or `changes`, with findings that each name a file, a line and a failure."
+
+      - id: delivery-end
+        name: End
+        kind: end
+        summary: The request is reviewed, or it waits for a human with the reason written on the issue.
+
+  - id: recap
+    name: Recap
+    kind: work
+    skill: recap
+    color: green
+    summary: Tells the human what happened, and sorts the findings of the run into certain, uncertain and plain slips.
+    inputs:
+      - The reports of every stage.
+    outputs:
+      - One comment on the issue, or on the pull request if there is no issue.
+      - The certain findings, each with its cause, its evidence and the fix.
+      - The watch list with the uncertain findings, which of them are due, and the number of runs since the last refine.
+
+  - id: refine
+    name: Refine
+    kind: work
+    skill: refine
+    color: teal
+    summary: Proposes the smallest change to the project or the factory that prevents what went wrong.
+    inputs:
+      - The certain findings of this run.
+      - The watch list, and the reports of the runs in this session.
+    outputs:
+      - Proposals, the worst first, each with its evidence and the place where it goes.
+
+  - id: end
+    name: End
+    kind: end
+    summary: The human reads the draft pull request, and merges it or sends it back.
+    integrations: [github]
+
+transitions:
+  - from: start
+    to: delivery
+    when: A person starts it.
+
+  - from: delivery-start
+    to: triage
+    when: The request is an issue without a branch or pull request from an earlier run.
+
+  - from: delivery-start
+    to: implement
+    when: There is a branch or a pull request with something left to do, such as open findings, comments or a missing part.
+
+  - from: delivery-start
+    to: review
+    when: There is a pull request with nothing left to do, and nobody has reviewed its last commit.
+
+  - from: triage
+    to: plan
+    when: The verdict is `plan`, because the work is large, touches security, or leaves a question open.
+
+  - from: triage
+    to: implement
+    when: The verdict is `implement`.
+
+  - from: triage
+    to: delivery-end
+    when: The verdict is `blocked`.
+
+  - from: plan
+    to: implement
+    when: The human approved the plan.
+    gate: The human approves the plan and answers its questions.
+
+  - from: plan
+    to: delivery-end
+    when: The human dropped the plan.
+
+  - from: implement
+    to: review
+    when: The result is `pushed`. The project's own checks pass, or what is red was red before.
+
+  - from: implement
+    to: delivery-end
+    when: The result is `blocked`, because only a human can go on.
+
+  - from: review
+    to: implement
+    when: The verdict is `changes`.
+    limit: 3
+
+  - from: review
+    to: delivery-end
+    when: The verdict is `approved`, or the limit of rounds is reached.
+
+  - from: delivery
+    to: recap
+    when: Delivery has ended, also when it was blocked.
+
+  - from: recap
+    to: refine
+    when: There is a certain finding, a finding on the watch list is due, or five runs have ended since the last refine.
+
+  - from: recap
+    to: end
+    when: There is no certain finding, nothing is due, and fewer than five runs have ended since the last refine.
+
+  - from: refine
+    to: end
+    when: Each proposal is accepted, dropped or postponed, or there is none.
+    gate: The human decides on each proposal.

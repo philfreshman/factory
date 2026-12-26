@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.idea/
+.DS_Store
+# The factory itself. Some people ignore this folder in all their repositories.
+!.claude/
+.claude/settings.local.json
+.claude/worktrees/
