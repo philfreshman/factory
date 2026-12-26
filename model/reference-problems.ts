@@ -1,14 +1,8 @@
+import { RULES_FOLDER } from "../src/plugin-names.ts";
 import type { Definition, DefinitionId } from "../src/types.ts";
 import type { Blueprint } from "./blueprint.ts";
 import { findPaths } from "./mentions.ts";
-import {
-    AGENTS_FOLDER,
-    BLUEPRINT_PATH,
-    HOOKS_FOLDER,
-    isPersonal,
-    RULES_FOLDER,
-    SKILLS_FOLDER,
-} from "./paths.ts";
+import { AGENTS_FOLDER, BLUEPRINT_PATH, HOOKS_FOLDER, SKILLS_FOLDER } from "./paths.ts";
 import type { FactoryFolder } from "./read-folder.ts";
 import type { Report } from "./report.ts";
 import { findSettingReferences } from "./setting-references.ts";
@@ -46,9 +40,7 @@ export function reportUnknownPaths(folder: FactoryFolder, report: Report): void 
     for (const { path, content } of folder.files) {
         if (!isProse(path)) continue;
         for (const mention of findPaths(content, path)) {
-            if (folder.paths.has(mention) || isPersonal(mention) || STANDARD_FOLDERS.has(mention)) {
-                continue;
-            }
+            if (folder.paths.has(mention) || STANDARD_FOLDERS.has(mention)) continue;
             report(path, `The text names \`${mention}\`, which doesn't exist. Correct the path.`);
         }
     }

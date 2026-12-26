@@ -1,3 +1,4 @@
+import { commandOf } from "@/plugin-names";
 import type { Definition, SettingValue } from "@/types";
 
 /** A map, because a key in a file can have a meaning for an object, such as `__proto__`. */
@@ -98,7 +99,7 @@ function agentHighlights({ settings }: Definition): string[] {
 
 function skillHighlights({ name, settings }: Definition): string[] {
     return present([
-        settings["user-invocable"] === false ? "only Claude starts it" : `/${name}`,
+        settings["user-invocable"] === false ? "only Claude starts it" : commandOf(name),
         settings["disable-model-invocation"] === true && "only a person starts it",
         settings.model,
         settings.context === "fork" && "own context",

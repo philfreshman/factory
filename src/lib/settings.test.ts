@@ -25,7 +25,7 @@ describe("highlights", () => {
 
     it("names the command of a skill, unless a person can't use it", () => {
         expect(highlightsOf(definition("skill", { "disable-model-invocation": true }))).toEqual([
-            "/sample",
+            "/factory:sample",
             "only a person starts it",
         ]);
         expect(highlightsOf(definition("skill", { "user-invocable": false }))).toEqual([

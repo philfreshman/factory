@@ -4,7 +4,7 @@ import type { Point, Rect } from "./canvas/geometry";
 const EMPTY_FACTORY: Factory = {
     name: "made-up",
     description: "",
-    blueprintPath: ".claude/factory.yaml",
+    blueprintPath: "plugin/factory.yaml",
     stages: [],
     transitions: [],
     definitions: [],
@@ -39,7 +39,7 @@ export function createDependencyFactory(names: string[], arrows: string[]): Fact
             kind: "rule",
             name,
             description: "",
-            path: `.claude/rules/${name}.md`,
+            path: `plugin/rules/${name}.md`,
             body: "",
             settings: {},
         })),

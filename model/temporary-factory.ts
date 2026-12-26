@@ -38,12 +38,12 @@ export async function writeInto(
 /** Loads these files, together with a blueprint without problems unless they have their own. */
 export async function loadFiles(files: Files): Promise<Factory> {
     return loadFactory(
-        await createRepository({ ".claude/factory.yaml": MINIMAL_BLUEPRINT, ...files }),
+        await createRepository({ "plugin/factory.yaml": MINIMAL_BLUEPRINT, ...files }),
     );
 }
 
 export async function loadBlueprint(blueprint: string, files: Files = {}): Promise<Factory> {
-    return loadFiles({ ...files, ".claude/factory.yaml": blueprint });
+    return loadFiles({ ...files, "plugin/factory.yaml": blueprint });
 }
 
 /** An agent or a skill without a problem. */

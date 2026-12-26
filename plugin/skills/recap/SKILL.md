@@ -5,7 +5,7 @@ description: Write the closing comment of a factory run on its issue, and sort i
 
 # Recap
 
-Follow `.claude/rules/reports.md`. Work from the reports of the stages in this conversation.
+Follow `.claude/rules/factory/reports.md`. Work from the reports of the stages in this conversation.
 
 ## 1. Comment on the issue
 
@@ -34,7 +34,7 @@ If you hesitate between certain and uncertain, it is uncertain.
 
 ## 3. Update the watch list
 
-Its place, its format and the meaning of each state are in `.claude/skills/refine/watch-list.md`.
+Its place, its format and the meaning of each state are in `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md`.
 
 1. Add one to the number of runs.
 2. Compare every finding with the list, also the certain ones. Two are the same when one change would prevent both. If the list has it, add this run to the entry. Otherwise add it if it is uncertain.

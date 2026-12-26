@@ -1,3 +1,4 @@
+import { PLUGIN_NAME } from "../src/plugin-names.ts";
 import type { Definition, DefinitionId, SettingValue } from "../src/types.ts";
 
 export interface SettingReference {
@@ -15,8 +16,9 @@ const BUILT_IN_AGENTS = new Set([
     "claude-code-guide",
     "statusline-setup",
 ]);
-/** `plugin:name` belongs to a plugin, which can't be looked up here. */
+/** `other:name` belongs to another plugin, which can't be looked up here. */
 const PLUGIN_SEPARATOR = ":";
+const OWN_PREFIX = `${PLUGIN_NAME}${PLUGIN_SEPARATOR}`;
 /** `Task` is the older name of the tool. */
 const AGENT_TOOL = /\b(?:Agent|Task)\(([^)]*)\)/g;
 
@@ -52,5 +54,6 @@ function namesIn(value: SettingValue | undefined): string[] {
     const names = Array.isArray(value) ? value : String(value ?? "").split(",");
     return names
         .map((name) => name.trim())
+        .map((name) => (name.startsWith(OWN_PREFIX) ? name.slice(OWN_PREFIX.length) : name))
         .filter((name) => name && !name.includes(PLUGIN_SEPARATOR));
 }

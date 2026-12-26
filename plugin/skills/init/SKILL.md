@@ -1,0 +1,57 @@
+---
+name: init
+description: Set up a project for the factory, or refresh its copy of the rules after an update of the plugin.
+disable-model-invocation: true
+---
+
+# Set up the factory in this project
+
+A plugin can't bring rules, so the project gets a copy of them, together with what the factory must know about the project. Every step looks first at what is there, so running this again changes only what is out of date. Commit nothing: the human reviews the changes.
+
+## 1. Copy the rules
+
+Compare `${CLAUDE_PLUGIN_ROOT}/rules` with `.claude/rules/factory/` in the root of the repository, with `diff -r`.
+
+- **Missing in the project:** copy the file with `cp`, so that it stays the same to the letter. Its `paths:` at the top say when Claude Code loads it.
+- **Different:** show the human the difference, and ask before you overwrite it. It is either an update of the plugin or a change that somebody made here on purpose.
+- **Only in the project:** the plugin no longer has it. Tell the human, and leave it there unless they want it gone.
+
+Done when `diff -r` shows only what the human decided to keep.
+
+## 2. Make sure that git passes the rules on
+
+A worker starts in a worktree, a fresh copy of the repository, and an ignored file isn't in it. Teammates and cloud sessions don't get it either. Run `git check-ignore .claude/rules/factory/git.md .claude/settings.json`, without `-v`, which also prints files that an exception brings back. If it prints nothing, or `.worktreeinclude` already has the rules, go on with step 3. Otherwise ask the human which one they want:
+
+- **Share the rules (recommended).** In the project's `.gitignore`, put these lines in the place of the one that ignores `.claude/`, and keep exceptions that are already there. The first line is for people who ignore the folder in all their repositories.
+
+  ```gitignore
+  !.claude/
+  .claude/*
+  !.claude/rules/
+  !.claude/settings.json
+  ```
+
+- **Keep `.claude/` ignored.** Add the line `.claude/rules/factory/` to `.worktreeinclude` in the root of the repository, which makes Claude Code copy the rules into each new worktree. Tell the human what stays: teammates, fresh clones and cloud sessions need their own `/factory:init`, and `git diff` shows no change to these files.
+
+Done when the same command prints nothing, or `.worktreeinclude` has the line.
+
+## 3. Create the labels
+
+`gh label list --search factory:` shows which exist. Create `factory:working` and `factory:needs-human` if they are missing, with the meaning from the table in `${CLAUDE_PLUGIN_ROOT}/skills/deliver/SKILL.md` as description.
+
+## 4. Ask before a deploy or a release
+
+The guard hook knows the usual commands of `git` and `gh`, but not how this project deploys. Look for commands that deploy, publish, release or change a live system: in the scripts of the package, a `Makefile`, the CI workflows and the docs. Add each one to `permissions.ask` in `.claude/settings.json`, the way a person types it, such as `Bash(npm run deploy *)`. Keep everything else in that file. If there are none, change nothing.
+
+## 5. Tell the workers about the project
+
+The project's `CLAUDE.md` has to say which branch is the base branch, and which commands check a change. Find the base branch as `.claude/rules/factory/git.md` describes it, and the commands in the CI workflows and the scripts. Add what is missing in a few lines, and create the file if there is none. If it says something else than you found, ask the human which is right.
+
+## 6. Hand over
+
+Show `git status --short` and tell the human:
+
+- what changed, and what they decided to leave different
+- what you couldn't do, such as creating labels without access, and how they can do it
+- that the changes have to be on the base branch on GitHub before the first `/factory:deliver`, because the workers start from there. Ignored files don't count for this.
+- that the rules load with the next session

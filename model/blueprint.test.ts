@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadFactory } from "./load-factory.ts";
 import { createRepository, loadBlueprint, loadFiles, markdown } from "./temporary-factory.ts";
 
-const AGENT = { ".claude/agents/triage.md": markdown("triage") };
+const AGENT = { "plugin/agents/triage.md": markdown("triage") };
 
 const NESTED_BLUEPRINT = `
 name: sample
@@ -43,8 +43,8 @@ transitions:
 
 const WORKERS = {
     ...AGENT,
-    ".claude/skills/recap/SKILL.md": markdown("recap"),
-    ".claude/skills/deliver/SKILL.md": markdown("deliver"),
+    "plugin/skills/recap/SKILL.md": markdown("recap"),
+    "plugin/skills/deliver/SKILL.md": markdown("deliver"),
 };
 
 /** A blueprint with work stages in a row and these transitions. */
@@ -71,7 +71,7 @@ describe("reading the blueprint", () => {
         expect(factory).toMatchObject({
             name: "sample",
             description: "A sample.",
-            blueprintPath: ".claude/factory.yaml",
+            blueprintPath: "plugin/factory.yaml",
             foreman: "skill:deliver",
             problems: [],
         });
@@ -117,7 +117,7 @@ describe("problems of the blueprint", () => {
         expect(factory.definitions).toHaveLength(1);
         expect(factory.problems).toEqual([
             {
-                path: ".claude/factory.yaml",
+                path: "plugin/factory.yaml",
                 message: "The blueprint is missing. Create this file with `stages`.",
             },
         ]);

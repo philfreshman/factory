@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { reasonToAsk, splitCommands } from "../.claude/hooks/guard.mjs";
+import { reasonToAsk, splitCommands } from "../plugin/hooks/guard.mjs";
 
-const GUARD = fileURLToPath(new URL("../.claude/hooks/guard.mjs", import.meta.url));
+const GUARD = fileURLToPath(new URL("../plugin/hooks/guard.mjs", import.meta.url));
 
 const onFeature = () => ({ current: "feat/pause", base: "trunk" });
 const onMain = () => ({ current: "main", base: "main" });

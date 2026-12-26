@@ -1,0 +1,5 @@
+{
+    "name": "factory",
+    "version": "0.1.0",
+    "description": "Takes a GitHub issue to a reviewed draft pull request, and stops where a human decides."
+}

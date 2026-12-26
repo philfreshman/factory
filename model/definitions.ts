@@ -3,9 +3,9 @@ import type { Report } from "./report.ts";
 import { toSetting, toText } from "./values.ts";
 import { type MarkdownFile, readMarkdown } from "./yaml.ts";
 
-const AGENT_PATH = /^\.claude\/agents\/(?:.+\/)?([^/]+)\.md$/;
-const SKILL_PATH = /^\.claude\/skills\/([^/]+)\/SKILL\.md$/;
-const RULE_PATH = /^\.claude\/rules\/(.+)\.md$/;
+const AGENT_PATH = /^plugin\/agents\/(?:.+\/)?([^/]+)\.md$/;
+const SKILL_PATH = /^plugin\/skills\/([^/]+)\/SKILL\.md$/;
+const RULE_PATH = /^plugin\/rules\/(.+)\.md$/;
 const FENCED_CODE = /^ {0,3}(```+|~~~+)[\s\S]*?(?:^ {0,3}\1|$(?![\s\S]))/gm;
 const HEADING = /^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/m;
 

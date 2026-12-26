@@ -1,8 +1,9 @@
 import { relative, resolve, sep } from "node:path";
 import type { Plugin, ViteDevServer } from "vite";
+import { PLUGIN_FOLDER } from "../src/plugin-names.ts";
 import type { Factory } from "../src/types.ts";
 import { loadFactory } from "./load-factory.ts";
-import { CLAUDE_FOLDER, isInFolder, isPersonal, WORKTREES_FOLDER } from "./paths.ts";
+import { isInFolder, isPersonal, WORKTREES_FOLDER } from "./paths.ts";
 
 const MODULE_ID = "virtual:factory";
 /** The `\0` keeps other plugins away from a module that isn't a file. */
@@ -24,7 +25,7 @@ export function factoryPlugin(root: string): Plugin {
         load: async (id) =>
             id === RESOLVED_MODULE_ID ? toModule(await loadFactory(root)) : undefined,
         configureServer(server) {
-            server.watcher.add(resolve(root, CLAUDE_FOLDER));
+            server.watcher.add(resolve(root, PLUGIN_FOLDER));
             server.watcher.on("all", (_event, changedPath) => {
                 if (!isFactoryPath(root, changedPath)) return;
                 clearTimeout(reloadTimer);
@@ -44,7 +45,7 @@ export function toModule(factory: Factory): string {
 
 function isFactoryPath(root: string, changedPath: string): boolean {
     const path = pathInRepository(root, changedPath);
-    return isInFolder(path, CLAUDE_FOLDER) && !isPersonal(path);
+    return isInFolder(path, PLUGIN_FOLDER) && !isPersonal(path);
 }
 
 function pathInRepository(root: string, path: string): string {
