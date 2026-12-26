@@ -1,0 +1,148 @@
+# The blueprint: which stages a request goes through, who does each one, and what decides the next.
+# The skill `deliver` follows this file, and the app draws it. Say a thing about the flow only here.
+
+name: factory
+description: Takes a GitHub issue to a reviewed draft pull request.
+foreman: deliver
+
+stages:
+  - id: start
+    name: Start
+    kind: start
+    summary: A person types `/deliver` with an issue, or with a pull request that needs changes.
+    integrations: [claude-code, github]
+
+  - id: delivery
+    name: Delivery
+    kind: group
+    summary: Everything between the request and the draft pull request. The foreman runs one stage at a time and picks the next.
+    inputs:
+      - The number or URL of an issue or a pull request.
+    outputs:
+      - A draft pull request that passed review, or a clear blocker.
+    stages:
+      - id: delivery-start
+        name: Start
+        kind: start
+        summary: The foreman reads the request and marks the issue as being worked on.
+
+      - id: triage
+        name: Triage
+        kind: work
+        worker: triage
+        color: blue
+        summary: Finds out whether the work can start, how big it is, and which code it touches.
+        inputs:
+          - The issue with its comments and linked issues.
+        outputs:
+          - "A verdict: `implement`, `plan` or `blocked`, with the reason and the files involved."
+
+      - id: plan
+        name: Plan
+        kind: work
+        worker: planner
+        color: orange
+        summary: Writes a short plan with acceptance criteria and answers what the issue left open.
+        inputs:
+          - The issue and the report of triage.
+        outputs:
+          - Steps that can be committed one by one, acceptance criteria, and questions for the human.
+
+      - id: implement
+        name: Implement
+        kind: work
+        worker: implementer
+        color: pink
+        summary: Makes the change in its own worktree, with tests, and opens or updates the draft pull request.
+        inputs:
+          - The issue with the report of triage, the approved plan, or the findings of the review.
+        outputs:
+          - A pushed branch with a draft pull request, and what could not be verified.
+
+      - id: review
+        name: Review
+        kind: work
+        worker: reviewer
+        color: purple
+        summary: Holds the change against the issue and the project's standards, without having seen how it was made.
+        inputs:
+          - The issue and the diff. Nothing from the implementer's own account.
+        outputs:
+          - "A verdict: `approved` or `changes`, with findings that each name a file, a line and a failure."
+
+      - id: delivery-end
+        name: End
+        kind: end
+        summary: The request is reviewed, or it waits for a human with the reason written on the issue.
+
+  - id: recap
+    name: Recap
+    kind: work
+    skill: recap
+    color: green
+    summary: Tells the human what happened, and proposes a rule for each mistake that keeps coming back.
+    inputs:
+      - The verdicts and findings of every stage.
+    outputs:
+      - One comment on the issue, and proposed rules for the human to accept.
+
+  - id: end
+    name: End
+    kind: end
+    summary: The human reads the draft pull request, and merges it or sends it back.
+    integrations: [github]
+
+transitions:
+  - from: start
+    to: delivery
+    when: A person starts it.
+
+  - from: delivery-start
+    to: triage
+    when: The request is an issue.
+
+  - from: delivery-start
+    to: implement
+    when: The request is a pull request with comments to act on.
+
+  - from: triage
+    to: plan
+    when: The verdict is `plan`, because the work is large, touches security, or leaves a question open.
+
+  - from: triage
+    to: implement
+    when: The verdict is `implement`.
+
+  - from: triage
+    to: delivery-end
+    when: The verdict is `blocked`.
+
+  - from: plan
+    to: implement
+    when: The human approved the plan.
+    gate: The human approves the plan and answers its questions.
+
+  - from: implement
+    to: review
+    when: The branch is pushed and the project's own checks pass on it.
+
+  - from: implement
+    to: delivery-end
+    when: The implementer reports a blocker that only a human can remove.
+
+  - from: review
+    to: implement
+    when: The verdict is `changes`.
+    limit: 3
+
+  - from: review
+    to: delivery-end
+    when: The verdict is `approved`, or the limit of rounds is reached.
+
+  - from: delivery
+    to: recap
+    when: Delivery has ended, also when it was blocked.
+
+  - from: recap
+    to: end
+    when: The comment is on the issue.
