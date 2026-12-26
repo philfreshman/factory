@@ -1,5 +1,7 @@
 import type { MouseEvent } from "react";
 import { AppSidebar } from "@/app/app-sidebar";
+import { ChangeProvider } from "@/app/change/change-context";
+import { ChangePanel } from "@/app/change/change-panel";
 import { crumbsOf } from "@/app/crumbs";
 import { FactoryProvider } from "@/app/factory-context";
 import { TopBar } from "@/app/top-bar";
@@ -15,7 +17,13 @@ import type { Factory } from "@/types";
 /** Below this width the open sidebar leaves too little room for the page. */
 const WIDE_ENOUGH_FOR_SIDEBAR = 1024;
 
-export function App({ factory }: { factory: Factory }) {
+interface AppProps {
+    factory: Factory;
+    /** Whether there is a server that can start Claude Code. */
+    canChange?: boolean;
+}
+
+export function App({ factory, canChange = false }: AppProps) {
     const route = useRoute();
     const crumbs = crumbsOf(factory, route);
     const page = pageKeyOf(route);
@@ -28,32 +36,35 @@ export function App({ factory }: { factory: Factory }) {
     };
     return (
         <FactoryProvider factory={factory}>
-            <TooltipProvider>
-                <SidebarProvider
-                    className="h-svh"
-                    defaultOpen={window.innerWidth >= WIDE_ENOUGH_FOR_SIDEBAR}
-                >
-                    <a
-                        href="#main"
-                        onClick={skipToMain}
-                        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
+            <ChangeProvider isEnabled={canChange}>
+                <TooltipProvider>
+                    <SidebarProvider
+                        className="h-svh"
+                        defaultOpen={window.innerWidth >= WIDE_ENOUGH_FOR_SIDEBAR}
                     >
-                        Skip to the page
-                    </a>
-                    <AppSidebar route={route} />
-                    <div className="flex min-w-0 flex-1 flex-col">
-                        <TopBar crumbs={crumbs} />
-                        <main
-                            key={page}
-                            ref={main}
-                            tabIndex={-1}
-                            className="min-h-0 flex-1 overflow-auto outline-none"
+                        <a
+                            href="#main"
+                            onClick={skipToMain}
+                            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
                         >
-                            <Page route={route} />
-                        </main>
-                    </div>
-                </SidebarProvider>
-            </TooltipProvider>
+                            Skip to the page
+                        </a>
+                        <AppSidebar route={route} />
+                        <div className="flex min-w-0 flex-1 flex-col">
+                            <TopBar crumbs={crumbs} />
+                            <main
+                                key={page}
+                                ref={main}
+                                tabIndex={-1}
+                                className="min-h-0 flex-1 overflow-auto outline-none"
+                            >
+                                <Page route={route} />
+                            </main>
+                        </div>
+                    </SidebarProvider>
+                    <ChangePanel />
+                </TooltipProvider>
+            </ChangeProvider>
         </FactoryProvider>
     );
 }

@@ -10,6 +10,7 @@ if (!root) {
 }
 createRoot(root).render(
     <StrictMode>
-        <App factory={factory} />
+        {/* Only the dev server can start Claude Code, not a build. */}
+        <App factory={factory} canChange={import.meta.env.DEV} />
     </StrictMode>,
 );

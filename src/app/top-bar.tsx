@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { ChangeStatusButton } from "@/app/change/change-status-button";
 import type { Crumb } from "@/app/crumbs";
 import { useFactory } from "@/app/factory-context";
 import { ThemeSwitch } from "@/app/theme-switch";
@@ -22,6 +23,7 @@ export function TopBar({ crumbs }: { crumbs: Crumb[] }) {
                     <CrumbTrail crumbs={crumbs} />
                 </BreadcrumbList>
             </Breadcrumb>
+            <ChangeStatusButton />
             <ThemeSwitch />
         </header>
     );
