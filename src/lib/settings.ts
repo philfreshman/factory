@@ -1,27 +1,28 @@
 import type { Definition, SettingValue } from "@/types";
 
-const LABELS: Record<string, string> = {
-    model: "Model",
-    tools: "Tools",
-    "allowed-tools": "Tools allowed without asking",
-    disallowedTools: "Tools it can't use",
-    isolation: "Isolation",
-    permissionMode: "Permission mode",
-    maxTurns: "Most turns",
-    skills: "Skills",
-    memory: "Memory",
-    color: "Color",
-    "argument-hint": "Argument",
-    "disable-model-invocation": "Only a person can start it",
-    "user-invocable": "A person can start it",
-    context: "Context",
-    agent: "Agent",
-    paths: "Loaded for",
-    event: "Event",
-    matcher: "Matcher",
-    command: "Command",
-    timeout: "Timeout in seconds",
-};
+/** A map, because a key in a file can have a meaning for an object, such as `__proto__`. */
+const LABELS = new Map([
+    ["model", "Model"],
+    ["tools", "Tools"],
+    ["allowed-tools", "Tools allowed without asking"],
+    ["disallowedTools", "Tools it can't use"],
+    ["isolation", "Isolation"],
+    ["permissionMode", "Permission mode"],
+    ["maxTurns", "Most turns"],
+    ["skills", "Skills"],
+    ["memory", "Memory"],
+    ["color", "Color"],
+    ["argument-hint", "Argument"],
+    ["disable-model-invocation", "Only a person can start it"],
+    ["user-invocable", "A person can start it"],
+    ["context", "Context"],
+    ["agent", "Agent"],
+    ["paths", "Loaded for"],
+    ["event", "Event"],
+    ["matcher", "Matcher"],
+    ["command", "Command"],
+    ["timeout", "Timeout in seconds"],
+]);
 
 /** Settings that Claude Code reads as a list, and that may be written as `Read, Grep`. */
 const LIST_SETTINGS = new Set(["tools", "allowed-tools", "disallowedTools", "skills", "paths"]);
@@ -36,7 +37,7 @@ export interface ShownSetting {
 export function shownSettings(definition: Definition): ShownSetting[] {
     const settings = Object.entries(definition.settings).map(([key, value]) => ({
         key,
-        label: LABELS[key] ?? key,
+        label: LABELS.get(key) ?? key,
         value: shownValue(key, value),
     }));
     return isAlwaysLoaded(definition)

@@ -1,6 +1,6 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 import { PageTitle } from "@/app/page-title";
 import { Button } from "@/components/ui/button";
 
@@ -31,6 +31,7 @@ export function CanvasPage({
         setShown(selected);
         setIsOpen(isOpen || selected !== null);
     }
+    const panelElement = useFocusWhenLost(selected);
     const Icon = isOpen ? PanelRightCloseIcon : PanelRightOpenIcon;
     return (
         <div className="relative flex h-full bg-canvas">
@@ -52,6 +53,7 @@ export function CanvasPage({
                 <Icon />
             </Button>
             <aside
+                ref={panelElement}
                 id={PANEL_ID}
                 aria-label={panelLabel}
                 hidden={!isOpen}
@@ -61,4 +63,23 @@ export function CanvasPage({
             </aside>
         </div>
     );
+}
+
+/**
+ * A link in the panel disappears when it replaces the content of the panel, and the focus with it.
+ * The title of the panel then takes it, so that Tab goes on from here and not from the top.
+ */
+function useFocusWhenLost(selected: string | null): RefObject<HTMLElement | null> {
+    const panel = useRef<HTMLElement>(null);
+    const lastSelected = useRef(selected);
+    useEffect(() => {
+        if (lastSelected.current === selected) {
+            return;
+        }
+        lastSelected.current = selected;
+        if (document.activeElement === document.body) {
+            panel.current?.querySelector("h2")?.focus();
+        }
+    }, [selected]);
+    return panel;
 }

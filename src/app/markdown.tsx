@@ -120,6 +120,8 @@ const BLOCK_COMPONENTS: Components = {
             {children}
         </ol>
     ),
+    // A real image would make the page call another host.
+    img: ({ alt }) => alt,
     // The box of a task list, without looking like one to click.
     input: ({ checked }) => (checked ? "☑" : "☐"),
     blockquote: ({ children }) => (
