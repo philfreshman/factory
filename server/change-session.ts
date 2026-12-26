@@ -20,71 +20,81 @@ export interface ChangeSession {
     cancel: () => void;
     keep: () => void;
     discard: () => Promise<void>;
-    /** Ends Claude Code at once, for when the server ends. */
-    kill: () => void;
 }
 
 const NOTHING: ChangeState = { status: "idle", entries: [], diff: "" };
 
-export function createChangeSession(root: string): ChangeSession {
-    let state = NOTHING;
-    let run: ClaudeRun | undefined;
-    let isCancelled = false;
+/** What a session knows. Apart from its code, so that newer code can go on with it. */
+export interface ChangeMemory {
+    state: ChangeState;
+    run?: ClaudeRun;
+    isCancelled: boolean;
     /** The session of Claude Code, which knows the conversation so far. */
-    let sessionId: string | undefined;
-    let before: Snapshot | undefined;
+    sessionId?: string;
+    before?: Snapshot;
     /** Missing if the files couldn't be compared. */
-    let after: Snapshot | undefined;
+    after?: Snapshot;
     /** Starting and discarding take a moment, in which nothing else may begin. */
-    let isBusy = false;
-    const watchers = new Set<(state: ChangeState) => void>();
+    isBusy: boolean;
+    watchers: Set<(state: ChangeState) => void>;
+}
 
+export const createChangeMemory = (): ChangeMemory => ({
+    state: NOTHING,
+    isCancelled: false,
+    isBusy: false,
+    watchers: new Set(),
+});
+
+export function createChangeSession(root: string, memory = createChangeMemory()): ChangeSession {
     const update = (changes: Partial<ChangeState>): void => {
-        state = { ...state, ...changes };
-        for (const watcher of watchers) watcher(state);
+        memory.state = { ...memory.state, ...changes };
+        for (const watcher of memory.watchers) watcher(memory.state);
     };
-    const add = (entry: ChangeEntry): void => update({ entries: [...state.entries, entry] });
+    const add = (entry: ChangeEntry): void => update({ entries: [...memory.state.entries, entry] });
 
     const requireReview = (): void => {
-        if (isBusy || state.status !== "review") throw new Refusal("There is no change to decide.");
+        if (memory.isBusy || memory.state.status !== "review")
+            throw new Refusal("There is no change to decide.");
     };
     const alone = async (action: () => Promise<void>): Promise<void> => {
-        isBusy = true;
+        memory.isBusy = true;
         try {
             await action();
         } finally {
-            isBusy = false;
+            memory.isBusy = false;
         }
     };
     const end = (outcome: ChangeState["outcome"]): void => {
-        sessionId = undefined;
-        before = undefined;
-        after = undefined;
+        memory.sessionId = undefined;
+        memory.before = undefined;
+        memory.after = undefined;
         update({ ...NOTHING, outcome });
     };
 
     const prepare = async (): Promise<void> => {
-        if (state.status === "idle") {
-            before = await takeCleanSnapshot(root);
-        } else if (after) {
-            await requireUnchanged(root, after);
+        if (memory.state.status === "idle") {
+            memory.before = await takeCleanSnapshot(root);
+        } else if (memory.after) {
+            await requireUnchanged(root, memory.after);
         }
     };
     const onEvent = (event: ClaudeEvent): void => {
-        if (event.type === "session") sessionId = event.id;
-        else if (event.type === "result") update({ entries: withResult(state.entries, event) });
+        if (event.type === "session") memory.sessionId = event.id;
+        else if (event.type === "result")
+            update({ entries: withResult(memory.state.entries, event) });
         else add({ kind: event.type, text: event.text });
     };
     const finish = async (problem: string | undefined): Promise<void> => {
-        run = undefined;
-        if (isCancelled) add({ kind: "problem", text: "You cancelled this." });
+        memory.run = undefined;
+        if (memory.isCancelled) add({ kind: "problem", text: "You cancelled this." });
         else if (problem !== undefined) add({ kind: "problem", text: problem });
         try {
-            if (!before) return;
-            after = await takeSnapshot(root);
-            update({ diff: await diffBetween(root, before, after) });
+            if (!memory.before) return;
+            memory.after = await takeSnapshot(root);
+            update({ diff: await diffBetween(root, memory.before, memory.after) });
         } catch (error) {
-            after = undefined;
+            memory.after = undefined;
             add({ kind: "problem", text: `The changes can't be shown: ${String(error)}` });
         } finally {
             update({ status: "review" });
@@ -93,46 +103,45 @@ export function createChangeSession(root: string): ChangeSession {
 
     return {
         watch(onState) {
-            watchers.add(onState);
-            onState(state);
-            return () => watchers.delete(onState);
+            memory.watchers.add(onState);
+            onState(memory.state);
+            return () => memory.watchers.delete(onState);
         },
         async start(request) {
-            if (isBusy || state.status === "running") {
+            if (memory.isBusy || memory.state.status === "running") {
                 throw new Refusal("Claude Code already works on a change. Wait or cancel it.");
             }
             await alone(async () => {
                 await prepare();
-                isCancelled = false;
+                memory.isCancelled = false;
                 const entries: ChangeEntry[] = [
-                    ...state.entries,
+                    ...memory.state.entries,
                     { kind: "request", text: request.request },
                 ];
                 update({ status: "running", entries, diff: "", outcome: undefined });
-                run = startClaude({ root, request, sessionId, onEvent });
-                void run.problem.then(finish);
+                memory.run = startClaude({ root, request, sessionId: memory.sessionId, onEvent });
+                void memory.run.problem.then(finish);
             });
         },
         cancel() {
-            if (!run) throw new Refusal("Claude Code doesn't work on a change right now.");
-            isCancelled = true;
-            run.cancel();
+            if (!memory.run) throw new Refusal("Claude Code doesn't work on a change right now.");
+            memory.isCancelled = true;
+            memory.run.cancel();
         },
         keep() {
             requireReview();
-            end(state.diff === "" ? undefined : "kept");
+            end(memory.state.diff === "" ? undefined : "kept");
         },
         async discard() {
             requireReview();
             await alone(async () => {
-                if (!before || !after) {
+                if (!memory.before || !memory.after) {
                     throw new Refusal("The app doesn't know what changed. Undo it with git.");
                 }
-                await revert(root, before, after);
+                await revert(root, memory.before, memory.after);
                 end("discarded");
             });
         },
-        kill: () => run?.kill(),
     };
 }
 

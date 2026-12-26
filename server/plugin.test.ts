@@ -97,6 +97,36 @@ it("goes on with the change after the server started again", async () => {
     expect((await post(origin, "/cancel")).status).toBe(409);
 });
 
+it("handles the next request with the new code after the server started again", async () => {
+    await installFakeClaude(FAKE);
+    const root = await createGitRepository(PAGE);
+    const oldOrigin = await startServer(root);
+    await post(oldOrigin, "/change", REQUEST);
+    await untilState(oldOrigin, ({ status }) => status === "review");
+
+    vi.resetModules();
+    const startClaude = vi.fn(() => ({
+        problem: Promise.resolve(undefined),
+        cancel: vi.fn(),
+        kill: vi.fn(),
+    }));
+    vi.doMock("./claude-process.ts", () => ({ startClaude }));
+    onTestFinished(() => {
+        vi.doUnmock("./claude-process.ts");
+        vi.resetModules();
+    });
+    const { changePlugin: reloadedPlugin } = await import("./plugin.ts");
+    const origin = await startServer(root, reloadedPlugin);
+    await post(origin, "/change", { ...REQUEST, request: "Go on" });
+
+    expect(startClaude).toHaveBeenCalledWith(expect.objectContaining({ root }));
+    const { entries } = await untilState(origin, ({ status }) => status === "review");
+    expect(entries.filter(({ kind }) => kind === "request")).toEqual([
+        { kind: "request", text: "Change it" },
+        { kind: "request", text: "Go on" },
+    ]);
+});
+
 it("shows short paths, also when the root ends with a slash", async () => {
     await installFakeClaude(FAKE);
     // The process names its folder without links, and macOS has one in the path of temporary files.
