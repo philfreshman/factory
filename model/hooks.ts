@@ -17,8 +17,19 @@ interface Registration {
 export function readHooks(folder: FactoryFolder, report: Report): Definition[] {
     const settingsFile = folder.files.find((file) => file.path === SETTINGS_PATH);
     if (!settingsFile) return [];
-    const scripts = groupByScript(findRegistrations(readSettings(settingsFile, report)));
-    return [...scripts].flatMap(([path, registrations]) => {
+    const registrations = findRegistrations(readSettings(settingsFile, report));
+    return [
+        ...readScripts(folder, registrations, report),
+        ...readCommands(registrations.filter(({ command }) => findScripts(command).length === 0)),
+    ];
+}
+
+function readScripts(
+    folder: FactoryFolder,
+    allRegistrations: Registration[],
+    report: Report,
+): Definition[] {
+    return [...groupByScript(allRegistrations)].flatMap(([path, registrations]) => {
         if (!folder.paths.has(path)) {
             report(
                 SETTINGS_PATH,
@@ -29,6 +40,20 @@ export function readHooks(folder: FactoryFolder, report: Report): Definition[] {
         const source = folder.files.find((file) => file.path === path)?.content ?? "";
         return [createHook(path, source, registrations)];
     });
+}
+
+/** A command without a script in the factory, such as `npx prettier --check .`. */
+function readCommands(registrations: Registration[]): Definition[] {
+    const commands = new Set(registrations.map(({ command }) => command).filter(Boolean));
+    return [...commands].map((command) => ({
+        id: `hook:${command}`,
+        kind: "hook",
+        name: command,
+        description: "",
+        path: SETTINGS_PATH,
+        body: command,
+        settings: settingsOf(registrations.filter((other) => other.command === command)),
+    }));
 }
 
 function readSettings(file: FactoryFile, report: Report): Fields {
@@ -49,7 +74,7 @@ function findRegistrations(settings: Fields): Registration[] {
             fieldsIn(group.hooks).map((hook) => ({
                 event,
                 matcher: toOptionalText(group.matcher),
-                command: [toText(hook.command), ...toTextList(hook.args)].join(" "),
+                command: [toText(hook.command ?? hook.prompt), ...toTextList(hook.args)].join(" "),
             })),
         ),
     );
@@ -77,12 +102,6 @@ function findScripts(command: string): string[] {
 
 function createHook(path: string, source: string, registrations: Registration[]): Definition {
     const name = path.slice(HOOKS_FOLDER.length + 1, path.length - extname(basename(path)).length);
-    const settings: Record<string, SettingValue> = {
-        event: oneOrAll(registrations.map((registration) => registration.event)),
-        command: oneOrAll(registrations.map((registration) => registration.command)),
-    };
-    const matchers = registrations.flatMap(({ matcher }) => (matcher ? [matcher] : []));
-    if (matchers.length > 0) settings.matcher = oneOrAll(matchers);
     return {
         id: `hook:${name}`,
         kind: "hook",
@@ -90,8 +109,18 @@ function createHook(path: string, source: string, registrations: Registration[])
         description: leadingComment(source),
         path,
         body: source,
-        settings,
+        settings: settingsOf(registrations),
     };
+}
+
+function settingsOf(registrations: Registration[]): Record<string, SettingValue> {
+    const settings: Record<string, SettingValue> = {
+        event: oneOrAll(registrations.map((registration) => registration.event)),
+        command: oneOrAll(registrations.map((registration) => registration.command)),
+    };
+    const matchers = registrations.flatMap(({ matcher }) => (matcher ? [matcher] : []));
+    if (matchers.length > 0) settings.matcher = oneOrAll(matchers);
+    return settings;
 }
 
 function oneOrAll(values: string[]): SettingValue {

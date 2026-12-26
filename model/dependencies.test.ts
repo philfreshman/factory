@@ -151,3 +151,30 @@ describe("paths in a text", () => {
         ]);
     });
 });
+
+it("finds relative links and the agents that an agent may start", async () => {
+    const { dependencies, problems } = await loadFiles({
+        ".claude/rules/code.md": "# Code\n",
+        ".claude/agents/helper.md": markdown("helper"),
+        ".claude/agents/a.md": markdown(
+            "a",
+            "[the rule](../rules/code.md#names), [gone](../rules/gone.md), [example](src/x.ts:4)\n",
+            "tools: Agent(helper, Explore, lost), Read\n",
+        ),
+    });
+    expect(dependencies.map(({ from, to }) => `${from} ${to}`)).toEqual([
+        "agent:a agent:helper",
+        "agent:a rule:code",
+    ]);
+    const messages = problems.map((problem) => problem.message);
+    expect(messages).toHaveLength(2);
+    expect(messages.join("\n")).toContain("names the agent `lost`");
+    expect(messages.join("\n")).toContain("names `.claude/rules/gone.md`");
+});
+
+it("survives a value that contains itself", async () => {
+    const { definitions } = await loadFiles({
+        ".claude/agents/a.md": "---\nname: a\ndescription: &d [*d]\n---\n",
+    });
+    expect(definitions).toHaveLength(1);
+});

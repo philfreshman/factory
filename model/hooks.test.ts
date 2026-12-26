@@ -58,15 +58,20 @@ describe("hooks", () => {
         });
     });
 
-    it("ignores scripts that aren't registered or are elsewhere", async () => {
-        const { definitions, problems } = await loadFiles({
+    it("shows a command without a script here, but no script that isn't registered", async () => {
+        const { definitions, dependencies, problems } = await loadFiles({
             ...SCRIPT,
             ...settingsWith({
                 Stop: [registration("~/.claude/hooks/mine.sh"), registration("echo done")],
             }),
         });
 
-        expect(definitions).toEqual([]);
+        expect(definitions.map(({ name, path }) => [name, path])).toEqual([
+            ["~/.claude/hooks/mine.sh", ".claude/settings.json"],
+            ["echo done", ".claude/settings.json"],
+        ]);
+        expect(definitions[1]?.settings).toEqual({ event: "Stop", command: "echo done" });
+        expect(dependencies).toEqual([]);
         expect(problems).toEqual([]);
     });
 

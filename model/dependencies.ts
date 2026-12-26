@@ -8,7 +8,7 @@ import {
 } from "../src/types.ts";
 import type { Blueprint } from "./blueprint.ts";
 import { findCommands, findPaths } from "./mentions.ts";
-import { BLUEPRINT_PATH, isInFolder } from "./paths.ts";
+import { BLUEPRINT_PATH, isInFolder, SETTINGS_PATH } from "./paths.ts";
 import { findSettingReferences } from "./setting-references.ts";
 
 type NodeId = Dependency["from"];
@@ -32,7 +32,7 @@ export function findDependencies(
     addStages(blueprint, add);
     for (const definition of definitions) {
         for (const { to } of findSettingReferences(definition)) add(definition.id, to, "setting");
-        addMentions(definition, definition.body, definitions, add);
+        addMentions(definition, definition, definitions, add);
     }
     addSupportingFiles(definitions, files, add);
     return [...dependencies.values()];
@@ -45,15 +45,15 @@ function addStages(blueprint: Blueprint, add: AddDependency): void {
 
 function addMentions(
     from: Definition,
-    text: string,
+    { body, path: fromPath }: Pick<Definition, "body" | "path">,
     definitions: Definition[],
     add: AddDependency,
 ): void {
-    for (const path of findPaths(text)) {
+    for (const path of findPaths(body, fromPath)) {
         const to = path === BLUEPRINT_PATH ? BLUEPRINT_ID : findOwner(path, definitions)?.id;
         add(from.id, to, "mention");
     }
-    for (const command of findCommands(text)) add(from.id, `skill:${command}`, "mention");
+    for (const command of findCommands(body)) add(from.id, `skill:${command}`, "mention");
 }
 
 function addSupportingFiles(
@@ -63,15 +63,19 @@ function addSupportingFiles(
 ): void {
     for (const { path, content } of files) {
         const owner = findOwner(path, definitions);
-        if (owner && owner.path !== path) addMentions(owner, content, definitions, add);
+        if (owner && owner.path !== path)
+            addMentions(owner, { body: content, path }, definitions, add);
     }
 }
 
-/** The definition that a file belongs to. A skill owns everything in its folder. */
+/**
+ * The definition that a file belongs to. A skill owns everything in its folder, and the settings
+ * belong to none, although commands without a script are written there.
+ */
 function findOwner(path: string, definitions: Definition[]): Definition | undefined {
     return definitions.find(
         (definition) =>
-            definition.path === path ||
+            (definition.path === path && path !== SETTINGS_PATH) ||
             (definition.kind === "skill" && isInFolder(path, dirname(definition.path))),
     );
 }

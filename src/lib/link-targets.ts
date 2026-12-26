@@ -4,6 +4,9 @@ import type { Factory } from "@/types";
 /** Which address belongs to a path or a command, as the texts of the factory write them. */
 export type LinkTargets = Map<string, string>;
 
+/** Holds the hooks without a script, and more than those. */
+const SETTINGS_PATH = ".claude/settings.json";
+
 export function linkTargetsOf(factory: Factory): LinkTargets {
     const targets: LinkTargets = new Map();
     for (const { path } of factory.files) {
@@ -15,7 +18,9 @@ export function linkTargetsOf(factory: Factory): LinkTargets {
     );
     for (const { id, kind, name, path } of factory.definitions) {
         const address = addressOf({ page: "definition", id });
-        targets.set(path, address);
+        if (path !== SETTINGS_PATH) {
+            targets.set(path, address);
+        }
         if (kind === "skill") {
             targets.set(`/${name}`, address);
         }

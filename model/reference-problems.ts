@@ -45,7 +45,7 @@ export function reportUnknownSettings(definitions: Definition[], report: Report)
 export function reportUnknownPaths(folder: FactoryFolder, report: Report): void {
     for (const { path, content } of folder.files) {
         if (!isProse(path)) continue;
-        for (const mention of findPaths(content)) {
+        for (const mention of findPaths(content, path)) {
             if (folder.paths.has(mention) || isPersonal(mention) || STANDARD_FOLDERS.has(mention)) {
                 continue;
             }

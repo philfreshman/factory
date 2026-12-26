@@ -17,19 +17,35 @@ const BUILT_IN_AGENTS = new Set([
 ]);
 /** `plugin:name` belongs to a plugin, which can't be looked up here. */
 const PLUGIN_SEPARATOR = ":";
+/** `Task` is the older name of the tool. */
+const AGENT_TOOL = /\b(?:Agent|Task)\(([^)]*)\)/g;
 
 /** The definitions that the frontmatter of an agent or a skill names. */
 export function findSettingReferences(definition: Definition): SettingReference[] {
     const { kind, settings } = definition;
     if (kind === "agent") {
-        return namesIn(settings.skills).map((name) => ({ key: "skills", to: `skill:${name}` }));
+        return [
+            ...namesIn(settings.skills).map((name) => reference("skills", `skill:${name}`)),
+            ...agentsIn(settings.tools).map((name) => reference("tools", `agent:${name}`)),
+        ];
     }
     if (kind === "skill") {
         return namesIn(settings.agent)
             .filter((name) => !BUILT_IN_AGENTS.has(name))
-            .map((name) => ({ key: "agent", to: `agent:${name}` }));
+            .map((name) => reference("agent", `agent:${name}`));
     }
     return [];
+}
+
+function reference(key: string, to: DefinitionId): SettingReference {
+    return { key, to };
+}
+
+/** The agents that an agent may start, from `Agent(helper, tester)` in its tools. */
+function agentsIn(tools: SettingValue | undefined): string[] {
+    return [...[tools].flat().join(",").matchAll(AGENT_TOOL)]
+        .flatMap((match) => namesIn(match[1]))
+        .filter((name) => !BUILT_IN_AGENTS.has(name));
 }
 
 function namesIn(value: SettingValue | undefined): string[] {

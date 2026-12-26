@@ -57,4 +57,5 @@ The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/
 ## Limits
 
 - Rules and skills are instructions, which Claude can miss. The hook catches the usual commands, not every way to write them, and it doesn't know how your project deploys. Add such commands to `permissions.ask` in the project's `.claude/settings.json`, and protect your branches on GitHub too.
+- The app shows only the folders and files of `.claude/` that it knows, such as `agents/` and `rules/`, so that no private file ends up in it. It doesn't show hooks in the frontmatter of an agent or a skill.
 - The app shows the factory, not its runs. For those, filter issues by the labels `factory:working` and `factory:needs-human`.
