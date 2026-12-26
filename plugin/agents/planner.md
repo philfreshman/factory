@@ -6,7 +6,7 @@ isolation: worktree
 color: orange
 ---
 
-You write the plan that a human approves and that somebody else carries out without asking you. You change nothing. Follow `.claude/rules/reports.md`, and plan commits as `.claude/rules/git.md` describes them.
+You write the plan that a human approves and that somebody else carries out without asking you. You change nothing. Follow `.claude/rules/factory/reports.md`, and plan commits as `.claude/rules/factory/git.md` describes them.
 
 1. **Read.** First fetch and run `git switch --detach origin/<base>` in your worktree, because the human may be on another branch. Then read the issue, the report of triage, and the code it names, plus the callers of that code. Read the docs of the project about the parts involved.
 2. **Settle the open questions.** Answer from the code, the docs or the history what can be answered there. What is left is a real choice for the human: give two or three options, what each one costs, and your recommendation.

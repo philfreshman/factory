@@ -9,7 +9,7 @@ stages:
   - id: start
     name: Start
     kind: start
-    summary: A person types `/deliver` with an issue, or with a pull request that needs changes.
+    summary: A person types `/factory:deliver` with an issue, or with a pull request that needs changes.
     integrations: [claude-code, github]
 
   - id: delivery

@@ -5,11 +5,11 @@ description: Propose the smallest lasting fix for each certain or repeated mista
 
 # Refine
 
-You improve the **environment** that the agents work in, so that the next runs go better: checks, docs, standards and the factory itself. The code of the project is not your subject. Follow `.claude/rules/reports.md`.
+You improve the **environment** that the agents work in, so that the next runs go better: checks, docs, standards and the factory itself. The code of the project is not your subject. Follow `.claude/rules/factory/reports.md`.
 
 ## 1. Collect
 
-Take the certain findings that Recap reported. Read the watch list (`.claude/skills/refine/watch-list.md` says where it is) and the reports of the runs in this session. For a finding from an earlier session, read its issue and pull request again.
+Take the certain findings that Recap reported. Read the watch list (`${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` says where it is) and the reports of the runs in this session. For a finding from an earlier session, read its issue and pull request again.
 
 If five runs have ended since the last refine, or the human asked for a retrospective, also look for what no single run shows:
 
@@ -21,7 +21,7 @@ If five runs have ended since the last refine, or the human asked for a retrospe
 
 ## 2. Choose
 
-Take the certain findings, the ones that are `due` on the watch list, and what you just found if it is certain by the test in `.claude/skills/recap/SKILL.md`. What is uncertain goes on the list, or stays there. Few proposals that get done are worth more than many: take the five worst at most, and put the rest on the list as `due`.
+Take the certain findings, the ones that are `due` on the watch list, and what you just found if it is certain by the test in `${CLAUDE_PLUGIN_ROOT}/skills/recap/SKILL.md`. What is uncertain goes on the list, or stays there. Few proposals that get done are worth more than many: take the five worst at most, and put the rest on the list as `due`.
 
 A proposal needs evidence: what happened in which run, and why this change would have prevented it. For a finding that is due, clear up first what the list calls unclear. Without a good reason, propose nothing.
 
@@ -30,7 +30,7 @@ For each one choose the first fix that works, and the smallest edit that does it
 1. **An automated check,** if the mistake has a fixed pattern: a lint rule, a type, a test, a hook, a CI step.
 2. **A pointer or a doc,** if an agent didn't know where something is or why.
 3. **A line in the project's coding standards,** if it takes judgement. The reviewer reads them with a fresh mind, while the implementer has enough to hold already.
-4. **A change to the factory,** if it helps in every project: a line in a skill, an agent or a rule, or a stage in `.claude/factory.yaml`.
+4. **A change to the factory,** if it helps in every project: a line in a skill, an agent or a rule, or a stage in `${CLAUDE_PLUGIN_ROOT}/factory.yaml`.
 5. **Taking something out,** if an instruction causes the trouble.
 
 ## 3. Let the human decide
@@ -48,4 +48,4 @@ Give every finding that you proposed an entry with its new state: `accepted`, `d
 - Take out `watching` and `postponed` entries that the last twenty runs haven't seen.
 - Write the number of the current run behind "last refine after run".
 
-Done when each entry has a state from `.claude/skills/refine/watch-list.md` that is true.
+Done when each entry has a state from `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` that is true.
