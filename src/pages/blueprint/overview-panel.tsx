@@ -1,4 +1,4 @@
-import { ChangeButton } from "@/app/change-button";
+import { ChangeButton } from "@/app/change/change-button";
 import { useFactory } from "@/app/factory-context";
 import { DefinitionLink, StageLink, TransitionLink } from "@/app/factory-links";
 import { InlineMarkdown } from "@/app/markdown";
