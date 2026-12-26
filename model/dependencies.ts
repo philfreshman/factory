@@ -1,4 +1,5 @@
 import { dirname } from "node:path/posix";
+import { HOOKS_CONFIG_PATH } from "../src/plugin-names.ts";
 import {
     BLUEPRINT_ID,
     type Definition,
@@ -8,7 +9,7 @@ import {
 } from "../src/types.ts";
 import type { Blueprint } from "./blueprint.ts";
 import { findCommands, findPaths } from "./mentions.ts";
-import { BLUEPRINT_PATH, isInFolder, SETTINGS_PATH } from "./paths.ts";
+import { BLUEPRINT_PATH, isInFolder } from "./paths.ts";
 import { findSettingReferences } from "./setting-references.ts";
 
 type NodeId = Dependency["from"];
@@ -69,13 +70,13 @@ function addSupportingFiles(
 }
 
 /**
- * The definition that a file belongs to. A skill owns everything in its folder, and the settings
- * belong to none, although commands without a script are written there.
+ * The definition that a file belongs to. A skill owns everything in its folder, and
+ * `hooks.json` belongs to none, although commands without a script are written there.
  */
 function findOwner(path: string, definitions: Definition[]): Definition | undefined {
     return definitions.find(
         (definition) =>
-            (definition.path === path && path !== SETTINGS_PATH) ||
+            (definition.path === path && path !== HOOKS_CONFIG_PATH) ||
             (definition.kind === "skill" && isInFolder(path, dirname(definition.path))),
     );
 }

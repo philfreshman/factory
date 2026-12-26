@@ -1,7 +1,8 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { PLUGIN_FOLDER } from "../src/plugin-names.ts";
 import type { FactoryFile } from "../src/types.ts";
-import { CLAUDE_FOLDER, isPersonal } from "./paths.ts";
+import { isPersonal } from "./paths.ts";
 import { comparePaths, errorText, type Report } from "./report.ts";
 
 export interface FactoryFolder {
@@ -12,7 +13,7 @@ export interface FactoryFolder {
 }
 
 interface Walk extends FactoryFolder {
-    /** The real path of `.claude/`. Nothing outside of it is read. */
+    /** The real path of `plugin/`. Nothing outside of it is read. */
     boundary: string;
     report: Report;
 }
@@ -28,9 +29,9 @@ const NOT_FOUND = "ENOENT";
 export async function readFactoryFolder(root: string, report: Report): Promise<FactoryFolder> {
     const files: FactoryFile[] = [];
     const paths = new Set<string>();
-    const boundary = await resolvePath(join(root, CLAUDE_FOLDER));
+    const boundary = await resolvePath(join(root, PLUGIN_FOLDER));
     if (boundary !== undefined) {
-        const folder = { realPath: boundary, path: CLAUDE_FOLDER };
+        const folder = { realPath: boundary, path: PLUGIN_FOLDER };
         await readEntry({ files, paths, boundary, report }, folder, []);
     }
     return { files: files.toSorted(comparePaths), paths };
@@ -67,7 +68,7 @@ async function readSubfolder(walk: Walk, folder: Entry, parents: string[]): Prom
             walk.paths.add(path);
             walk.report(
                 path,
-                `This link leads out of \`${CLAUDE_FOLDER}/\` and isn't followed. Replace it with the files.`,
+                `This link leads out of \`${PLUGIN_FOLDER}/\` and isn't followed. Replace it with the files.`,
             );
         } else if (!isPersonal(pathInRepository(walk.boundary, realPath))) {
             await readEntry(walk, { realPath, path }, [...parents, folder.realPath]);
@@ -102,7 +103,7 @@ function isInside(folder: string, path: string): boolean {
 }
 
 function pathInRepository(boundary: string, realPath: string): string {
-    return [CLAUDE_FOLDER, ...relative(boundary, realPath).split(sep)].join("/");
+    return [PLUGIN_FOLDER, ...relative(boundary, realPath).split(sep)].join("/");
 }
 
 function isNotFound(error: unknown): boolean {

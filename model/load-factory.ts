@@ -14,7 +14,7 @@ import {
 } from "./reference-problems.ts";
 import { createProblemList, type Report } from "./report.ts";
 
-/** Reads `<root>/.claude/`. What is broken there ends up in `problems` and never throws. */
+/** Reads `<root>/plugin/`. What is broken there ends up in `problems` and never throws. */
 export async function loadFactory(root: string): Promise<Factory> {
     const { report, all: allProblems } = createProblemList();
     const folder = await readFactoryFolder(root, report);

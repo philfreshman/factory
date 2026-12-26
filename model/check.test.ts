@@ -20,7 +20,7 @@ async function runCheck(files: Files): Promise<Result> {
 }
 
 it("prints a summary of a factory without problems", async () => {
-    const files = { ".claude/factory.yaml": MINIMAL_BLUEPRINT, ".claude/rules/a.md": "# A\n" };
+    const files = { "plugin/factory.yaml": MINIMAL_BLUEPRINT, "plugin/rules/a.md": "# A\n" };
 
     expect(await runCheck(files)).toEqual({
         exitCode: 0,
@@ -31,6 +31,6 @@ it("prints a summary of a factory without problems", async () => {
 it("prints the problems and fails", async () => {
     expect(await runCheck({})).toEqual({
         exitCode: 1,
-        output: ".claude/factory.yaml: The blueprint is missing. Create this file with `stages`.\n",
+        output: "plugin/factory.yaml: The blueprint is missing. Create this file with `stages`.\n",
     });
 });

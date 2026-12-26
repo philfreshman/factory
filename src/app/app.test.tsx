@@ -65,14 +65,14 @@ describe("sidebar", () => {
     });
 
     it("shows problems with their count", () => {
-        const problems = [{ path: ".claude/factory.yaml", message: "No stage `x`." }];
+        const problems = [{ path: "plugin/factory.yaml", message: "No stage `x`." }];
         open("#/problems", { ...fixture, problems });
         const nav = within(screen.getByRole("navigation", { name: "Main" }));
         expect(nav.getByRole("link", { name: "Problems" }).getAttribute("aria-current")).toBe(
             "page",
         );
-        expect(linkIn(within(screen.getByRole("main")), ".claude/factory.yaml")).toBe(
-            "#/files/.claude/factory.yaml",
+        expect(linkIn(within(screen.getByRole("main")), "plugin/factory.yaml")).toBe(
+            "#/files/plugin/factory.yaml",
         );
     });
 });
@@ -154,14 +154,14 @@ describe("definitions", () => {
         expect(linkIn(section("Uses"), "code")).toBe("#/rules/code");
         expect(linkIn(section("Used by"), "Blueprint")).toBe("#/blueprint");
         expect(linkIn(section("Works in"), "Build")).toBe("#/blueprint/stage/build");
-        expect(linkIn(section("File"), ".claude/agents/builder.md")).toBe(
-            "#/files/.claude/agents/builder.md",
+        expect(linkIn(section("File"), "plugin/agents/builder.md")).toBe(
+            "#/files/plugin/agents/builder.md",
         );
     });
 
     it("turns the path of a definition in the text into a link to it", () => {
         open("#/agents/builder");
-        expect(linkIn(within(screen.getByRole("tabpanel")), ".claude/rules/code.md")).toBe(
+        expect(linkIn(within(screen.getByRole("tabpanel")), ".claude/rules/factory/code.md")).toBe(
             "#/rules/code",
         );
     });
@@ -187,7 +187,7 @@ describe("dependencies", () => {
 
 describe("files", () => {
     it("shows the tree and the content of the file in the address", () => {
-        open("#/files/.claude/agents/builder.md");
+        open("#/files/plugin/agents/builder.md");
         const tree = within(screen.getByRole("navigation", { name: "Files" }));
         expect(tree.getByRole("button", { name: "agents" })).toBeTruthy();
         expect(tree.getByRole("link", { name: "builder.md" }).getAttribute("aria-current")).toBe(
@@ -215,18 +215,18 @@ describe("change in Claude Code", () => {
     const button = () => screen.getByRole("button", { name: "Change in Claude Code" });
 
     it.each([
-        ["#/blueprint", "In the factory, change the blueprint (.claude/factory.yaml): "],
+        ["#/blueprint", "In the factory, change the blueprint (plugin/factory.yaml): "],
         [
             "#/blueprint/stage/build",
-            "In the factory, change the stage `build` of the blueprint (.claude/factory.yaml): ",
+            "In the factory, change the stage `build` of the blueprint (plugin/factory.yaml): ",
         ],
         [
             "#/blueprint/transition/build-%3Echeck",
-            "In the factory, change the transition `build->check` of the blueprint (.claude/factory.yaml): ",
+            "In the factory, change the transition `build->check` of the blueprint (plugin/factory.yaml): ",
         ],
         [
             "#/agents/builder",
-            "In the factory, change the agent `builder` (.claude/agents/builder.md): ",
+            "In the factory, change the agent `builder` (plugin/agents/builder.md): ",
         ],
     ])("copies the start of a prompt at %s", async (address, prompt) => {
         const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();

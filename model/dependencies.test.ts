@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { findCommands, findPaths } from "./mentions.ts";
 import { loadBlueprint, loadFiles, markdown } from "./temporary-factory.ts";
 
-const RULE = { ".claude/rules/git.md": "# Git\n" };
+const RULE = { "plugin/rules/git.md": "# Git\n" };
 
 describe("dependencies", () => {
     it("lists what the blueprint needs", async () => {
@@ -16,8 +16,8 @@ stages:
   - { id: c, kind: work, worker: nobody }
 `,
             {
-                ".claude/agents/builder.md": markdown("builder"),
-                ".claude/skills/deliver/SKILL.md": markdown("deliver"),
+                "plugin/agents/builder.md": markdown("builder"),
+                "plugin/skills/deliver/SKILL.md": markdown("deliver"),
             },
         );
 
@@ -29,12 +29,12 @@ stages:
 
     it("joins a setting and a mention of the same definition", async () => {
         const { dependencies } = await loadFiles({
-            ".claude/agents/builder.md": markdown(
+            "plugin/agents/builder.md": markdown(
                 "builder",
-                "Use `/recap 12`, then `/recap`, and `/unknown`.",
-                "skills: [recap]\n",
+                "Use `/factory:recap 12`, then `/factory:recap`, and `/factory:unknown`.",
+                "skills: [factory:recap]\n",
             ),
-            ".claude/skills/recap/SKILL.md": markdown("recap", "", "agent: builder\n"),
+            "plugin/skills/recap/SKILL.md": markdown("recap", "", "agent: builder\n"),
         });
 
         expect(dependencies).toEqual([
@@ -46,9 +46,9 @@ stages:
     it("finds mentions of definitions and of the blueprint, but not of itself", async () => {
         const { dependencies, problems } = await loadFiles({
             ...RULE,
-            ".claude/skills/deliver/SKILL.md": markdown(
+            "plugin/skills/deliver/SKILL.md": markdown(
                 "deliver",
-                "Follow .claude/factory.yaml. See [rules](../../../.claude/rules/git.md) and `/deliver`.",
+                `Follow \${CLAUDE_PLUGIN_ROOT}/factory.yaml. See [rules](../../../.claude/rules/factory/git.md) and \`/factory:deliver\`.`,
             ),
         });
 
@@ -62,9 +62,12 @@ stages:
     it("counts the supporting files of a skill for the skill, in both directions", async () => {
         const { dependencies } = await loadFiles({
             ...RULE,
-            ".claude/skills/a/SKILL.md": markdown("a", "See `.claude/skills/a/more.md`."),
-            ".claude/skills/a/more.md": "Follow `.claude/rules/git.md`.",
-            ".claude/agents/b.md": markdown("b", "Fill in `.claude/skills/a/more.md`."),
+            "plugin/skills/a/SKILL.md": markdown(
+                "a",
+                `See \${CLAUDE_PLUGIN_ROOT}/skills/a/more.md.`,
+            ),
+            "plugin/skills/a/more.md": "Follow `.claude/rules/factory/git.md`.",
+            "plugin/agents/b.md": markdown("b", `Fill in \${CLAUDE_PLUGIN_ROOT}/skills/a/more.md.`),
         });
 
         expect(dependencies).toEqual([
@@ -77,19 +80,19 @@ stages:
 describe("references to nothing", () => {
     it("reports settings that name nothing", async () => {
         const { problems } = await loadFiles({
-            ".claude/agents/a.md": markdown("a", "", "skills: [gone, plugin:other]\n"),
-            ".claude/skills/b/SKILL.md": markdown("b", "", "agent: nobody\n"),
-            ".claude/skills/c/SKILL.md": markdown("c", "", "agent: Explore\n"),
+            "plugin/agents/a.md": markdown("a", "", "skills: [gone, plugin:other]\n"),
+            "plugin/skills/b/SKILL.md": markdown("b", "", "agent: nobody\n"),
+            "plugin/skills/c/SKILL.md": markdown("c", "", "agent: Explore\n"),
         });
 
         expect(problems).toEqual([
             {
-                path: ".claude/agents/a.md",
+                path: "plugin/agents/a.md",
                 message:
                     "The setting `skills` names the skill `gone`, which doesn't exist. Create it or correct the name.",
             },
             {
-                path: ".claude/skills/b/SKILL.md",
+                path: "plugin/skills/b/SKILL.md",
                 message:
                     "The setting `agent` names the agent `nobody`, which doesn't exist. Create it or correct the name.",
             },
@@ -98,25 +101,26 @@ describe("references to nothing", () => {
 
     it("reports a path to nothing in every text, once", async () => {
         const { problems } = await loadFiles({
-            ".claude/rules/a.md": "# A\n\n`.claude/rules/gone.md` and .claude/rules/gone.md.",
-            ".claude/skills/b/SKILL.md": markdown("b"),
-            ".claude/skills/b/more.md": "`.claude/agents/gone.md`",
+            "plugin/rules/a.md":
+                "# A\n\n`.claude/rules/factory/gone.md` and .claude/rules/factory/gone.md.",
+            "plugin/skills/b/SKILL.md": markdown("b"),
+            "plugin/skills/b/more.md": `\${CLAUDE_PLUGIN_ROOT}/agents/gone.md`,
         });
 
         expect(problems.map((problem) => problem.path)).toEqual([
-            ".claude/rules/a.md",
-            ".claude/skills/b/more.md",
+            "plugin/rules/a.md",
+            "plugin/skills/b/more.md",
         ]);
-        expect(problems[0]?.message).toContain("`.claude/rules/gone.md`");
+        expect(problems[0]?.message).toContain("`plugin/rules/gone.md`");
     });
 
-    it("accepts folders, personal files and files that aren't text", async () => {
+    it("accepts folders, files that aren't text, and other files of the project", async () => {
         const { problems } = await loadFiles({
-            ".claude/skills/a/SKILL.md": markdown(
+            "plugin/skills/a/SKILL.md": markdown(
                 "a",
-                "`.claude/skills/a`, `.claude/hooks`, `.claude/settings.local.json`, `.claude/worktrees/x`, `.claude/skills/a/logo.png`",
+                `\${CLAUDE_PLUGIN_ROOT}/skills/a, \${CLAUDE_PLUGIN_ROOT}/hooks, \${CLAUDE_PLUGIN_ROOT}/skills/a/logo.png, .claude/settings.json, .claude/rules/mine.md`,
             ),
-            ".claude/skills/a/logo.png": new Uint8Array([137, 0, 255]),
+            "plugin/skills/a/logo.png": new Uint8Array([137, 0, 255]),
         });
 
         expect(problems).toEqual([]);
@@ -125,38 +129,40 @@ describe("references to nothing", () => {
 
 describe("paths in a text", () => {
     it.each([
-        ["**.claude/rules/a.md**", [".claude/rules/a.md"]],
-        ["@.claude/rules/a.md#part", [".claude/rules/a.md"]],
-        ["(.claude/rules/a.md:12)", [".claude/rules/a.md"]],
-        ["`$CLAUDE_PROJECT_DIR/.claude/hooks/a.sh`", [".claude/hooks/a.sh"]],
-        [".claude/rules/*.md .claude/rules/** .claude/agents/{a,b}.md", []],
-        [".claude/agents/<name>.md .claude/skills/<the name>/SKILL.md .claude/rules/$X.md", []],
-        [".claude/rules/ .claude/rules/... .claude/rules/[id].md", []],
-        ["~/.claude/rules/a.md /home/me/.claude/rules/a.md x.claude/a", []],
-        [".claude/../secret.md", []],
+        ["**.claude/rules/factory/a.md**", ["plugin/rules/a.md"]],
+        ["@.claude/rules/factory/a.md#part", ["plugin/rules/a.md"]],
+        ["(.claude/rules/factory/a.md:12)", ["plugin/rules/a.md"]],
+        ["`$CLAUDE_PROJECT_DIR/.claude/rules/factory/a.md`", ["plugin/rules/a.md"]],
+        [`**\${CLAUDE_PLUGIN_ROOT}/hooks/a.sh**`, ["plugin/hooks/a.sh"]],
+        [`x=\${CLAUDE_PLUGIN_ROOT}/factory.yaml:12`, ["plugin/factory.yaml"]],
+        [".claude/rules/factory/*.md .claude/rules/factory/** .claude/rules/factory/{a,b}.md", []],
+        [`\${CLAUDE_PLUGIN_ROOT}/agents/<name>.md \${CLAUDE_PLUGIN_ROOT}/rules/$X.md`, []],
+        [`\${CLAUDE_PLUGIN_ROOT}/ .claude/rules/factory/... .claude/rules/factory/[id].md`, []],
+        ["~/.claude/rules/factory/a.md /home/me/.claude/rules/factory/a.md", []],
+        [".claude/rules/a.md .claude/settings.json .claude/rules/factory-2/a.md", []],
+        [`\${CLAUDE_PLUGIN_ROOT}/../secret.md .claude/rules/factory/../../../secret.md`, []],
     ])("of %j are %j", (text, paths) => {
         expect(findPaths(text)).toEqual(paths);
     });
 
     it("stay fast to find in a long line", () => {
         const start = performance.now();
-        findPaths("x".repeat(500_000) + ".claude/".repeat(20_000));
+        findPaths("x".repeat(500_000) + ".claude/rules/factory/".repeat(20_000));
         expect(performance.now() - start).toBeLessThan(1000);
     });
 
     it("are not commands", () => {
-        expect(findCommands("`/deliver` /plain `src/deliver` `/a/b` `/recap #12`")).toEqual([
-            "deliver",
-            "recap",
-        ]);
+        expect(
+            findCommands("`/factory:deliver` /plain `/deliver` `/other:a` `/factory:recap #12`"),
+        ).toEqual(["deliver", "recap"]);
     });
 });
 
 it("finds relative links and the agents that an agent may start", async () => {
     const { dependencies, problems } = await loadFiles({
-        ".claude/rules/code.md": "# Code\n",
-        ".claude/agents/helper.md": markdown("helper"),
-        ".claude/agents/a.md": markdown(
+        "plugin/rules/code.md": "# Code\n",
+        "plugin/agents/helper.md": markdown("helper"),
+        "plugin/agents/a.md": markdown(
             "a",
             "[the rule](../rules/code.md#names), [gone](../rules/gone.md), [example](src/x.ts:4)\n",
             "tools: Agent(helper, Explore, lost), Read\n",
@@ -169,12 +175,12 @@ it("finds relative links and the agents that an agent may start", async () => {
     const messages = problems.map((problem) => problem.message);
     expect(messages).toHaveLength(2);
     expect(messages.join("\n")).toContain("names the agent `lost`");
-    expect(messages.join("\n")).toContain("names `.claude/rules/gone.md`");
+    expect(messages.join("\n")).toContain("names `plugin/rules/gone.md`");
 });
 
 it("survives a value that contains itself", async () => {
     const { definitions } = await loadFiles({
-        ".claude/agents/a.md": "---\nname: a\ndescription: &d [*d]\n---\n",
+        "plugin/agents/a.md": "---\nname: a\ndescription: &d [*d]\n---\n",
     });
     expect(definitions).toHaveLength(1);
 });

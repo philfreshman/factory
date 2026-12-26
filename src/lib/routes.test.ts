@@ -23,7 +23,7 @@ const ROUTES: [string, Route][] = [
     ["#/dependencies", { page: "dependencies", selected: null }],
     ["#/dependencies/hooks/guard", { page: "dependencies", selected: "hook:guard" }],
     ["#/files", { page: "files", path: null }],
-    ["#/files/.claude/rules/a%20b.md", { page: "files", path: ".claude/rules/a b.md" }],
+    ["#/files/plugin/rules/a%20b.md", { page: "files", path: "plugin/rules/a b.md" }],
     ["#/problems", { page: "problems" }],
 ];
 

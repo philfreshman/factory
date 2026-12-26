@@ -1,13 +1,14 @@
 import { basename, extname } from "node:path/posix";
+import { HOOKS_CONFIG_PATH } from "../src/plugin-names.ts";
 import type { Definition, FactoryFile, SettingValue } from "../src/types.ts";
 import { leadingComment } from "./leading-comment.ts";
 import { findPaths } from "./mentions.ts";
-import { HOOKS_FOLDER, SETTINGS_PATH } from "./paths.ts";
+import { HOOKS_FOLDER } from "./paths.ts";
 import type { FactoryFolder } from "./read-folder.ts";
 import { errorText, type Report } from "./report.ts";
 import { type Fields, isFields, toOptionalText, toText, toTextList } from "./values.ts";
 
-/** One command in `settings.json`, with the event that runs it. */
+/** One command in `hooks.json`, with the event that runs it. */
 interface Registration {
     event: string;
     matcher?: string;
@@ -15,9 +16,9 @@ interface Registration {
 }
 
 export function readHooks(folder: FactoryFolder, report: Report): Definition[] {
-    const settingsFile = folder.files.find((file) => file.path === SETTINGS_PATH);
-    if (!settingsFile) return [];
-    const registrations = findRegistrations(readSettings(settingsFile, report));
+    const configFile = folder.files.find((file) => file.path === HOOKS_CONFIG_PATH);
+    if (!configFile) return [];
+    const registrations = findRegistrations(readConfig(configFile, report));
     return [
         ...readScripts(folder, registrations, report),
         ...readCommands(registrations.filter(({ command }) => findScripts(command).length === 0)),
@@ -32,7 +33,7 @@ function readScripts(
     return [...groupByScript(allRegistrations)].flatMap(([path, registrations]) => {
         if (!folder.paths.has(path)) {
             report(
-                SETTINGS_PATH,
+                HOOKS_CONFIG_PATH,
                 `The hook script \`${path}\` doesn't exist. Create it, or remove it from \`hooks\`.`,
             );
             return [];
@@ -50,26 +51,26 @@ function readCommands(registrations: Registration[]): Definition[] {
         kind: "hook",
         name: command,
         description: "",
-        path: SETTINGS_PATH,
+        path: HOOKS_CONFIG_PATH,
         body: command,
         settings: settingsOf(registrations.filter((other) => other.command === command)),
     }));
 }
 
-function readSettings(file: FactoryFile, report: Report): Fields {
+function readConfig(file: FactoryFile, report: Report): Fields {
     try {
-        const settings: unknown = JSON.parse(file.content);
-        if (isFields(settings)) return settings;
-        report(file.path, "The settings must be a JSON object. Put them between `{` and `}`.");
+        const config: unknown = JSON.parse(file.content);
+        if (isFields(config)) return config;
+        report(file.path, "The file must be a JSON object. Put them between `{` and `}`.");
     } catch (error) {
         report(file.path, `The JSON can't be read. Correct this: ${errorText(error)}`);
     }
     return {};
 }
 
-function findRegistrations(settings: Fields): Registration[] {
-    if (!isFields(settings.hooks)) return [];
-    return Object.entries(settings.hooks).flatMap(([event, groups]) =>
+function findRegistrations(config: Fields): Registration[] {
+    if (!isFields(config.hooks)) return [];
+    return Object.entries(config.hooks).flatMap(([event, groups]) =>
         fieldsIn(groups).flatMap((group) =>
             fieldsIn(group.hooks).map((hook) => ({
                 event,
@@ -95,7 +96,7 @@ function groupByScript(registrations: Registration[]): Map<string, Registration[
 }
 
 function findScripts(command: string): string[] {
-    // A shell joins `"$CLAUDE_PROJECT_DIR"/x` to one path, and ends a path at an operator.
+    // A shell joins `"$CLAUDE_PLUGIN_ROOT"/x` to one path, and ends a path at an operator.
     const words = command.replaceAll(/["']/g, "").replaceAll(/[&<>]/g, " ");
     return findPaths(words).filter((path) => path.startsWith(`${HOOKS_FOLDER}/`));
 }

@@ -8,13 +8,13 @@ import { loadFactory } from "./load-factory.ts";
 import { factoryPlugin, toModule } from "./plugin.ts";
 import { createRepository, MINIMAL_BLUEPRINT, writeInto } from "./temporary-factory.ts";
 
-const RULE_PATH = ".claude/rules/a.md";
+const RULE_PATH = "plugin/rules/a.md";
 /** Text that a build could take for code. */
 const TRICKY_TEXT =
     "# A\n\n</script> \u2028 $" +
     "{x} `y` \\ import.meta.env.MODE process.env.NODE_ENV __proto__\n";
 const PROJECT = {
-    ".claude/factory.yaml": MINIMAL_BLUEPRINT,
+    "plugin/factory.yaml": MINIMAL_BLUEPRINT,
     [RULE_PATH]: TRICKY_TEXT,
     "index.html": '<script type="module" src="/main.js"></script>',
     "main.js": 'import factory from "virtual:factory";\nglobalThis.factory = factory;\n',
@@ -60,7 +60,7 @@ it("updates the page when a file is added, changed or deleted", async () => {
         send.mockClear();
     };
 
-    await writeInto(root, ".claude/rules/new/b.md", "# Added\n");
+    await writeInto(root, "plugin/rules/new/b.md", "# Added\n");
     await expectUpdate();
     expect(await servedCode(server)).toContain("rule:new/b");
 
@@ -79,12 +79,12 @@ it("updates once for a burst of changes, and never for personal files", async ()
     await servedCode(server);
     const send = vi.spyOn(server.environments.client.hot, "send");
 
-    await writeInto(root, ".claude/settings.local.json", "{}");
+    await writeInto(root, "plugin/settings.local.json", "{}");
     await writeInto(root, ".claude/worktrees/x/a.md", "# Copy\n");
     await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
     expect(send).not.toHaveBeenCalled();
 
-    for (const name of ["b", "c", "d"]) await writeInto(root, `.claude/rules/${name}.md`, "# X\n");
+    for (const name of ["b", "c", "d"]) await writeInto(root, `plugin/rules/${name}.md`, "# X\n");
     await vi.waitFor(() => expect(send).toHaveBeenCalled(), WAIT);
     await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
     expect(send).toHaveBeenCalledTimes(1);
@@ -124,7 +124,7 @@ it("builds a static snapshot with the exact content", async () => {
 
 it("keeps a key that has a meaning in JavaScript", async () => {
     const root = await createRepository({
-        ".claude/agents/a.md": "---\n__proto__: { x: 1 }\n---\n",
+        "plugin/agents/a.md": "---\n__proto__: { x: 1 }\n---\n",
     });
     const factory = await loadFactory(root);
     const url = `data:text/javascript,${encodeURIComponent(toModule(factory))}`;

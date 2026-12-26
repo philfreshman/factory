@@ -1,4 +1,4 @@
-// The factory as the app shows it. `model/` reads it from `.claude/`, and nothing in `src/` writes it.
+// The factory as the app shows it. `model/` reads it from `plugin/`, and nothing in `src/` writes it.
 
 export type StageKind = "start" | "work" | "group" | "end";
 

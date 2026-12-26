@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { leadingComment } from "./leading-comment.ts";
 import { loadFiles } from "./temporary-factory.ts";
 
-const SCRIPT = { ".claude/hooks/guard.mjs": "// Asks before a merge.\nrun();\n" };
+const SCRIPT = { "plugin/hooks/guard.mjs": "// Asks before a merge.\nrun();\n" };
 
 function settingsWith(hooks: unknown): Record<string, string> {
-    return { ".claude/settings.json": JSON.stringify({ hooks }) };
+    return { "plugin/hooks/hooks.json": JSON.stringify({ hooks }) };
 }
 
 function registration(command: string, matcher?: string): unknown {
@@ -14,12 +14,11 @@ function registration(command: string, matcher?: string): unknown {
 
 describe("hooks", () => {
     it.each([
-        "node .claude/hooks/guard.mjs",
-        "./.claude/hooks/guard.mjs --strict",
-        "node $CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs",
-        `node "\${CLAUDE_PROJECT_DIR}"/.claude/hooks/guard.mjs`,
-        `node "\${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/guard.mjs"`,
-        `cd "$CLAUDE_PROJECT_DIR"&&node '.claude/hooks/guard.mjs'>/dev/null`,
+        `node "\${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"`,
+        `\${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs --strict`,
+        "node $CLAUDE_PLUGIN_ROOT/hooks/guard.mjs",
+        `node "\${CLAUDE_PLUGIN_ROOT}"/hooks/guard.mjs`,
+        `cd "$CLAUDE_PLUGIN_ROOT"&&node '\${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs'>/dev/null`,
     ])("finds the script in `%s`", async (command) => {
         const { definitions, problems } = await loadFiles({
             ...SCRIPT,
@@ -33,15 +32,15 @@ describe("hooks", () => {
                 kind: "hook",
                 name: "guard",
                 description: "Asks before a merge.",
-                path: ".claude/hooks/guard.mjs",
-                body: SCRIPT[".claude/hooks/guard.mjs"],
+                path: "plugin/hooks/guard.mjs",
+                body: SCRIPT["plugin/hooks/guard.mjs"],
                 settings: { event: "PreToolUse", matcher: "Bash", command },
             },
         ]);
     });
 
     it("keeps a script for several events one definition", async () => {
-        const command = "node .claude/hooks/guard.mjs";
+        const command = "node $CLAUDE_PLUGIN_ROOT/hooks/guard.mjs";
         const { definitions } = await loadFiles({
             ...SCRIPT,
             ...settingsWith({
@@ -67,8 +66,8 @@ describe("hooks", () => {
         });
 
         expect(definitions.map(({ name, path }) => [name, path])).toEqual([
-            ["~/.claude/hooks/mine.sh", ".claude/settings.json"],
-            ["echo done", ".claude/settings.json"],
+            ["~/.claude/hooks/mine.sh", "plugin/hooks/hooks.json"],
+            ["echo done", "plugin/hooks/hooks.json"],
         ]);
         expect(definitions[1]?.settings).toEqual({ event: "Stop", command: "echo done" });
         expect(dependencies).toEqual([]);
@@ -77,24 +76,24 @@ describe("hooks", () => {
 
     it("reports a script that doesn't exist", async () => {
         const { definitions, problems } = await loadFiles(
-            settingsWith({ Stop: [registration("sh .claude/hooks/gone.sh")] }),
+            settingsWith({ Stop: [registration("sh $CLAUDE_PLUGIN_ROOT/hooks/gone.sh")] }),
         );
 
         expect(definitions).toEqual([]);
         expect(problems).toEqual([
             {
-                path: ".claude/settings.json",
+                path: "plugin/hooks/hooks.json",
                 message:
-                    "The hook script `.claude/hooks/gone.sh` doesn't exist. Create it, or remove it from `hooks`.",
+                    "The hook script `plugin/hooks/gone.sh` doesn't exist. Create it, or remove it from `hooks`.",
             },
         ]);
     });
 
     it.each(["{ broken", "[]"])("reports the settings `%s`", async (settings) => {
-        const { problems } = await loadFiles({ ".claude/settings.json": settings });
+        const { problems } = await loadFiles({ "plugin/hooks/hooks.json": settings });
 
         expect(problems).toHaveLength(1);
-        expect(problems[0]?.path).toBe(".claude/settings.json");
+        expect(problems[0]?.path).toBe("plugin/hooks/hooks.json");
     });
 
     it.each([{ Stop: "text" }, { Stop: [1, { hooks: {} }] }, "text"])(

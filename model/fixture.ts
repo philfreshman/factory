@@ -1,10 +1,10 @@
 import type { Factory } from "../src/types.ts";
 
-/** A small made-up factory for the tests of the app, so that they don't depend on the real `.claude/`. */
+/** A small made-up factory for the tests of the app, so that they don't depend on the real `plugin/`. */
 export const fixture: Factory = {
     name: "sample",
     description: "A sample factory.",
-    blueprintPath: ".claude/factory.yaml",
+    blueprintPath: "plugin/factory.yaml",
     foreman: "skill:deliver",
     stages: [
         {
@@ -77,8 +77,8 @@ export const fixture: Factory = {
             kind: "skill",
             name: "deliver",
             description: "Runs the blueprint.",
-            path: ".claude/skills/deliver/SKILL.md",
-            body: "# Deliver\n\nFollow `.claude/factory.yaml`.\n",
+            path: "plugin/skills/deliver/SKILL.md",
+            body: `# Deliver\n\nFollow \`\${CLAUDE_PLUGIN_ROOT}/factory.yaml\`.\n`,
             settings: { "disable-model-invocation": true },
         },
         {
@@ -86,8 +86,8 @@ export const fixture: Factory = {
             kind: "agent",
             name: "builder",
             description: "Builds the change.",
-            path: ".claude/agents/builder.md",
-            body: "Follow `.claude/rules/code.md`.\n",
+            path: "plugin/agents/builder.md",
+            body: "Follow `.claude/rules/factory/code.md`.\n",
             settings: { tools: ["Read", "Edit"], isolation: "worktree" },
         },
         {
@@ -95,7 +95,7 @@ export const fixture: Factory = {
             kind: "agent",
             name: "checker",
             description: "Checks the change.",
-            path: ".claude/agents/checker.md",
+            path: "plugin/agents/checker.md",
             body: "Look at the diff.\n",
             settings: { disallowedTools: ["Edit", "Write"] },
         },
@@ -104,7 +104,7 @@ export const fixture: Factory = {
             kind: "rule",
             name: "code",
             description: "Code",
-            path: ".claude/rules/code.md",
+            path: "plugin/rules/code.md",
             body: "# Code\n\n- Small functions.\n",
             settings: { paths: ["src/**"] },
         },
@@ -113,12 +113,12 @@ export const fixture: Factory = {
             kind: "hook",
             name: "guard",
             description: "Asks before a merge.",
-            path: ".claude/hooks/guard.mjs",
+            path: "plugin/hooks/guard.mjs",
             body: "// Asks before a merge.\n",
             settings: {
                 event: "PreToolUse",
                 matcher: "Bash",
-                command: "node .claude/hooks/guard.mjs",
+                command: "node $CLAUDE_PLUGIN_ROOT/hooks/guard.mjs",
             },
         },
     ],
@@ -130,10 +130,10 @@ export const fixture: Factory = {
     ],
     files: [
         {
-            path: ".claude/agents/builder.md",
-            content: "---\nname: builder\n---\n\nFollow `.claude/rules/code.md`.\n",
+            path: "plugin/agents/builder.md",
+            content: "---\nname: builder\n---\n\nFollow `.claude/rules/factory/code.md`.\n",
         },
-        { path: ".claude/factory.yaml", content: "name: sample\n" },
+        { path: "plugin/factory.yaml", content: "name: sample\n" },
     ],
     problems: [],
 };
