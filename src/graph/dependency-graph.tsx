@@ -1,4 +1,10 @@
-import type { DefinitionId, Factory } from "../types.ts";
+import { useMemo } from "react";
+import type { DefinitionId, Factory } from "../types";
+import { GraphCanvas } from "./canvas/graph-canvas";
+import { DefinitionNodeView, HeadingNodeView } from "./dependencies/definition-node";
+import { DependencyEdgeView } from "./dependencies/dependency-edge";
+import { toGraph } from "./dependencies/flow";
+import { layoutDependencies } from "./dependencies/layout";
 
 export interface DependencyGraphProps {
     factory: Factory;
@@ -6,6 +12,30 @@ export interface DependencyGraphProps {
     onSelect: (id: DefinitionId | null) => void;
 }
 
-export function DependencyGraph({ factory }: DependencyGraphProps) {
-    return <div>{factory.dependencies.length}</div>;
+const NODE_TYPES = { definition: DefinitionNodeView, heading: HeadingNodeView };
+const EDGE_TYPES = { dependency: DependencyEdgeView };
+
+export function DependencyGraph({ factory, selected, onSelect }: DependencyGraphProps) {
+    const layout = useMemo(() => layoutDependencies(factory), [factory]);
+    const { nodes, edges } = useMemo(
+        () => toGraph(layout, factory, selected),
+        [layout, factory, selected],
+    );
+
+    /** The blueprint and the heading aren't definitions, so they select nothing. */
+    function selectDefinition(nodeId: string) {
+        onSelect(factory.definitions.find(({ id }) => id === nodeId)?.id ?? null);
+    }
+
+    return (
+        <GraphCanvas
+            label={`Dependencies of ${factory.name}`}
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={NODE_TYPES}
+            edgeTypes={EDGE_TYPES}
+            onPickNode={selectDefinition}
+            onPickNothing={() => onSelect(null)}
+        />
+    );
 }
