@@ -1,7 +1,6 @@
 import type { Node, NodeProps } from "@xyflow/react";
-import { BoxIcon, CircleCheckIcon, type LucideIcon, MessageSquarePlusIcon } from "lucide-react";
-import { STAGE_TEXT_COLORS } from "@/lib/stage-looks";
-import type { Stage, StageKind } from "../../types";
+import { STAGE_ICONS, STAGE_TEXT_COLORS } from "@/lib/stage-looks";
+import type { Stage } from "../../types";
 import { CardFace, CardFrame } from "../canvas/card-face";
 import { workerText } from "./describe";
 import { GROUP_FOOTER_HEIGHT, GROUP_HEADER_HEIGHT } from "./sizes";
@@ -12,18 +11,11 @@ export type GroupNode = Node<
     "stage-group"
 >;
 
-const KIND_ICON: Record<StageKind, LucideIcon> = {
-    start: MessageSquarePlusIcon,
-    work: BoxIcon,
-    group: BoxIcon,
-    end: CircleCheckIcon,
-};
-
 export function StageNodeView({ data: { stage, isSelected } }: NodeProps<StageNode>) {
     return (
         <CardFrame isSelected={isSelected} className="justify-center">
             <CardFace
-                icon={KIND_ICON[stage.kind]}
+                icon={STAGE_ICONS[stage.kind]}
                 iconClass={stage.color && STAGE_TEXT_COLORS[stage.color]}
                 name={stage.name}
                 note={stage.worker && workerText(stage.worker)}
@@ -37,7 +29,7 @@ export function GroupNodeView({ data }: NodeProps<GroupNode>) {
     return (
         <CardFrame isSelected={isSelected} className="justify-between">
             <div className="grid items-center" style={{ height: GROUP_HEADER_HEIGHT }}>
-                <CardFace icon={KIND_ICON.group} name={stage.name} note={nestedStages} />
+                <CardFace icon={STAGE_ICONS.group} name={stage.name} note={nestedStages} />
             </div>
             {foreman && (
                 <p
