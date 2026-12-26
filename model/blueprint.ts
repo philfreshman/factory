@@ -29,12 +29,15 @@ export function readBlueprint(file: FactoryFile | undefined, report: Report): Bl
     if (!fields) return { description: "", stages: [], transitions: [] };
 
     const stages = readStages(fields.stages, report);
+    const transitions = readTransitions(fields.transitions, stages, report);
+    reportHiddenStages(stages, report);
+    reportHiddenTransitions(stages, transitions, report);
     return {
         name: toOptionalText(fields.name),
         description: toText(fields.description),
         foreman: definitionId("skill", fields.foreman),
         stages,
-        transitions: readTransitions(fields.transitions, stages, report),
+        transitions,
     };
 }
 
@@ -107,7 +110,7 @@ function readTransitions(value: unknown, stages: Stage[], report: Report): Trans
     const stageIds = new Set(stages.map((stage) => stage.id));
     const transitions = new Map<string, Transition>();
     for (const fields of readFieldsList(value, "`transitions`", report)) {
-        const transition = readTransition(fields);
+        const transition = readTransition(fields, report);
         const { id } = transition;
         if (!hasKnownStages(transition, stageIds, report)) continue;
         if (transitions.has(id)) {
@@ -122,17 +125,58 @@ function readTransitions(value: unknown, stages: Stage[], report: Report): Trans
     return [...transitions.values()];
 }
 
-function readTransition(fields: Fields): Transition {
+function readTransition(fields: Fields, report: Report): Transition {
     const from = toText(fields.from);
     const to = toText(fields.to);
+    const id = `${from}->${to}`;
     return {
-        id: `${from}->${to}`,
+        id,
         from,
         to,
         when: toText(fields.when),
         gate: toOptionalText(fields.gate),
-        limit: typeof fields.limit === "number" ? fields.limit : undefined,
+        limit: readLimit(id, fields.limit, report),
     };
+}
+
+function readLimit(id: string, value: unknown, report: Report): number | undefined {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value === "number" && Number.isInteger(value) && value > 0) return value;
+    report(
+        BLUEPRINT_PATH,
+        `The limit of the transition \`${id}\` must be a whole number above 0, such as \`limit: 3\`.`,
+    );
+    return undefined;
+}
+
+/** The canvas draws nested stages only in a group. */
+function reportHiddenStages(stages: Stage[], report: Report): void {
+    const parents = new Set(stages.map((stage) => stage.parent));
+    for (const { id, kind } of stages) {
+        if (kind === "group" || !parents.has(id)) continue;
+        report(
+            BLUEPRINT_PATH,
+            `The stage \`${id}\` has nested stages, which only a group shows. Give it \`kind: group\`.`,
+        );
+    }
+}
+
+/** The canvas has no way to draw a line from a group to its own inside. */
+function reportHiddenTransitions(stages: Stage[], transitions: Transition[], report: Report): void {
+    const parentOf = new Map(stages.map((stage) => [stage.id, stage.parent]));
+    const isInside = (id: string, group: string): boolean => {
+        for (let parent = parentOf.get(id); parent; parent = parentOf.get(parent)) {
+            if (parent === group) return true;
+        }
+        return false;
+    };
+    for (const { id, from, to } of transitions) {
+        if (!isInside(from, to) && !isInside(to, from)) continue;
+        report(
+            BLUEPRINT_PATH,
+            `The transition \`${id}\` connects a group with a stage inside it. Use a start or an end inside the group.`,
+        );
+    }
 }
 
 function hasKnownStages(

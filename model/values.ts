@@ -9,7 +9,13 @@ export function isFields(value: unknown): value is Fields {
 /** Text for anything a person may have typed, so that a mistake is visible and not lost. */
 export function toText(value: unknown): string {
     if (value === undefined || value === null) return "";
-    return typeof value === "object" ? JSON.stringify(value) : String(value);
+    if (typeof value !== "object") return String(value);
+    try {
+        return JSON.stringify(value);
+    } catch {
+        // YAML can write a value that contains itself.
+        return "…";
+    }
 }
 
 export function toOptionalText(value: unknown): string | undefined {

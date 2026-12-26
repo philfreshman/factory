@@ -270,3 +270,27 @@ describe("stages that no request passes", () => {
         expect((await loadFiles({})).problems).toEqual([]);
     });
 });
+
+it("reports what the canvas can't draw, and a limit that isn't a number", async () => {
+    const { problems } = await loadBlueprint(`
+stages:
+  - { id: start, kind: start }
+  - id: work
+    kind: work
+    stages: [{ id: inner, kind: work }]
+  - id: group
+    kind: group
+    stages: [{ id: a, kind: start }, { id: b, kind: end }]
+  - { id: end, kind: end }
+transitions:
+  - { from: start, to: work }
+  - { from: work, to: group, limit: "3" }
+  - { from: a, to: b }
+  - { from: b, to: group }
+  - { from: group, to: end }
+`);
+    const messages = problems.map((problem) => problem.message).join("\n");
+    expect(messages).toContain("The stage `work` has nested stages");
+    expect(messages).toContain("The transition `b->group` connects a group with a stage inside it");
+    expect(messages).toContain("The limit of the transition `work->group` must be a whole number");
+});
