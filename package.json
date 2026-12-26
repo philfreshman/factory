@@ -7,9 +7,9 @@
         "dev": "vite",
         "build": "vite build",
         "preview": "vite preview",
-        "typecheck": "bun check -p .",
-        "lint": "bun lint && bun fmt --check",
-        "format": "bun lint --fix && bun fmt",
+        "typecheck": "bun check --no-script -p .",
+        "lint": "bun lint --no-script && bun fmt --no-script --check",
+        "format": "bun lint --no-script --fix && bun fmt --no-script",
         "test": "vitest run",
         "check:factory": "bun model/check.ts",
         "check": "bun run check:factory && bun run typecheck && bun run lint && bun run test && bun run build"
