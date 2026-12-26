@@ -1,1 +1,46 @@
-# factory
+# Factory
+
+A software factory for Claude Code. It takes a GitHub issue through triage, plan, implementation and review to a draft pull request, and stops where a human decides. An app shows how it works.
+
+## See the factory
+
+```bash
+bun install
+```
+
+```bash
+bun run dev
+```
+
+The app draws the blueprint and shows every agent, skill, rule and hook, with what depends on what. It is read-only and updates by itself when a file changes.
+
+## Change the factory
+
+Open Claude Code in this folder and say what should change. "Change in Claude Code" in the app copies the start of such a prompt.
+
+## Run it
+
+Type this in a Claude Code session of a project that has the factory:
+
+```text
+/deliver 70
+```
+
+It needs [Claude Code](https://code.claude.com), Node.js for the hook, and the [GitHub CLI](https://cli.github.com), signed in. There is no installer for other projects yet.
+
+## What is where
+
+| Path                   | What it holds                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------ |
+| `.claude/factory.yaml` | The blueprint: stages, who does them, and when the next one starts                               |
+| `.claude/agents/`      | One worker for each stage                                                                        |
+| `.claude/skills/`      | `deliver` runs the blueprint, `recap` closes a run, `change-factory` says how to change all this |
+| `.claude/rules/`       | What holds in more than one stage                                                                |
+| `.claude/hooks/`       | Asks you before merges, releases and pushes to protected branches                                |
+| `model/`               | Reads `.claude/` for the app and finds broken references                                         |
+| `src/`                 | The app                                                                                          |
+
+## Limits
+
+- Rules and skills are instructions, which Claude can miss. The hook catches the usual commands, not every way to write them. Protect your branches on GitHub too.
+- The app shows the factory, not its runs. For those, filter issues by the labels `factory:working` and `factory:needs-human`.
