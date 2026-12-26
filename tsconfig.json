@@ -19,5 +19,5 @@
             "@/*": ["./src/*"]
         }
     },
-    "include": ["test", "src", "model", "vite.config.ts", "plugin/hooks"]
+    "include": ["test", "src", "model", "server", "vite.config.ts", "plugin/hooks"]
 }
