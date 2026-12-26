@@ -12,11 +12,20 @@ bun install
 bun run dev
 ```
 
-The app draws the blueprint and shows every agent, skill, rule and hook, with what depends on what. It is read-only and updates by itself when a file changes.
+The app draws the blueprint and shows every agent, skill, rule and hook, with what depends on what. It updates by itself when a file changes.
 
 ## Change the factory
 
-Open Claude Code in this folder and say what should change. "Change in Claude Code" in the app copies the start of such a prompt.
+Select a stage, an agent, a skill, a rule or a hook in the app, press "Change in Claude Code" and say what should change. Claude Code edits the files, and the app shows its answer and the diff. Answer to go on, or decide:
+
+- **Keep** leaves the change in your files, uncommitted.
+- **Discard** takes back what Claude Code changed, after a question.
+
+The app has no editor of its own. It needs [Claude Code](https://code.claude.com), signed in, and it starts only when everything is committed, so that a discard can't destroy your work. Don't edit files while Claude Code works, because the app can't tell your edits from its own.
+
+This works only with `bun run dev` on your own computer. Don't start it with `--host`: whoever reaches the server could start Claude Code. In a build, the button copies the start of a prompt instead.
+
+You can also open Claude Code in this folder and say there what should change.
 
 ## Run it
 
@@ -65,6 +74,7 @@ The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/
 | `plugin/hooks/`                  | Asks you before the usual commands that merge, release or push to a protected branch                             |
 | `.claude/skills/change-factory/` | Says how to change all this                                                                                      |
 | `model/`                         | Reads `plugin/` for the app and finds broken references                                                          |
+| `server/`                        | Starts Claude Code for the app, and keeps or discards its changes                                                |
 | `src/`                           | The app                                                                                                          |
 
 ## Limits
