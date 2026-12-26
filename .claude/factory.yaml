@@ -80,20 +80,22 @@ stages:
     kind: work
     skill: recap
     color: green
-    summary: Tells the human what happened, and puts mistakes that could come back on the watch list.
+    summary: Tells the human what happened, and sorts the findings of the run into certain, uncertain and plain slips.
     inputs:
       - The reports of every stage.
     outputs:
       - One comment on the issue.
-      - The watch list, with the number of runs since the last refine and what is due.
+      - The certain findings, each with its cause, its evidence and the fix.
+      - The watch list with the uncertain findings, which of them are due, and the number of runs since the last refine.
 
   - id: refine
     name: Refine
     kind: work
     skill: refine
     color: teal
-    summary: Looks back over the last runs and proposes how the project and the factory can prevent what went wrong.
+    summary: Proposes the smallest change to the project or the factory that prevents what went wrong.
     inputs:
+      - The certain findings of this run.
       - The watch list, and the reports of the runs in this session.
     outputs:
       - Proposals, the worst first, each with its evidence and the place where it goes.
@@ -157,13 +159,13 @@ transitions:
 
   - from: recap
     to: refine
-    when: A finding on the watch list is due, or five runs have ended since the last refine.
+    when: There is a certain finding, a finding on the watch list is due, or five runs have ended since the last refine.
 
   - from: recap
     to: end
-    when: Nothing is due.
+    when: There is no certain finding, nothing is due, and fewer than five runs have ended since the last refine.
 
   - from: refine
     to: end
-    when: Each proposal is accepted, dropped or left on the watch list.
+    when: Each proposal is accepted, dropped or postponed, or there is none.
     gate: The human decides on each proposal.

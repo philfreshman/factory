@@ -1,6 +1,6 @@
 ---
 name: refine
-description: Look back over the last factory runs and propose lasting fixes for what went wrong more than once. Use at the refine stage of a run, or when the human asks for a retrospective of the factory.
+description: Propose the smallest lasting fix for each certain or repeated mistake of the factory runs. Use at the refine stage of a run, or when the human asks for a retrospective of the factory.
 ---
 
 # Refine
@@ -9,9 +9,9 @@ You improve the **environment** that the agents work in, so that the next runs g
 
 ## 1. Collect
 
-Read the watch list (`.claude/skills/refine/watch-list.md` says where it is) and the reports of the runs in this session. For a finding from an earlier session, read its issue and pull request again.
+Take the certain findings that Recap reported. Read the watch list (`.claude/skills/refine/watch-list.md` says where it is) and the reports of the runs in this session. For a finding from an earlier session, read its issue and pull request again.
 
-Then look for what no single run shows:
+If five runs have ended since the last refine, or the human asked for a retrospective, also look for what no single run shows:
 
 - **Finding the way:** what did several agents search for? A pointer in `CLAUDE.md` or the docs may be missing.
 - **Checks:** which mistake could a machine have caught? See first whether that check exists and is only not running. A project whose lint, types and tests run neither before a commit nor in CI is a finding of its own.
@@ -21,24 +21,26 @@ Then look for what no single run shows:
 
 ## 2. Choose
 
-A finding is **due** when it was seen in two runs, or once if it lost data, leaked a secret or reached users. Everything else stays on the list. Few proposals that get done are worth more than many: take the five worst at most.
+Take the certain findings, the ones that are `due` on the watch list, and what you just found if it is certain by the test in `.claude/skills/recap/SKILL.md`. What is uncertain goes on the list, or stays there. Few proposals that get done are worth more than many: take the five worst at most, and put the rest on the list as `due`.
 
-For each one choose the first fix that works:
+A proposal needs evidence: what happened in which run, and why this change would have prevented it. For a finding that is due, clear up first what the list calls unclear. Without a good reason, propose nothing.
+
+For each one choose the first fix that works, and the smallest edit that does it:
 
 1. **An automated check,** if the mistake has a fixed pattern: a lint rule, a type, a test, a hook, a CI step.
 2. **A pointer or a doc,** if an agent didn't know where something is or why.
 3. **A line in the project's coding standards,** if it takes judgement. The reviewer reads them with a fresh mind, while the implementer has enough to hold already.
-4. **A change to the factory,** if it helps in every project.
+4. **A change to the factory,** if it helps in every project: a line in a skill, an agent or a rule, or a stage in `.claude/factory.yaml`.
 5. **Taking something out,** if an instruction causes the trouble.
 
 ## 3. Let the human decide
 
-Show the proposals, the worst first. Each has the finding, the runs it was seen in, the exact text or check, and the file it goes into. The human accepts, drops or postpones each one.
+Show the proposals, the worst first. Each has the finding, its evidence, the exact text or check, and the file it goes into. The human accepts, drops or postpones each one.
 
 - **Accepted, in this project:** open an issue with it, so that it goes through the factory like any other change.
 - **Accepted, in the factory:** make it in the factory's own repository with the skill `/change-factory`. If you are in another project, give the human the prompt for a session there.
-- **Dropped:** mark it as declined with the reason, so that nobody proposes it again.
-- **Postponed:** it stays, and is due again when it is seen once more.
+- **Dropped:** put it on the watch list as `declined` with the reason, so that nobody proposes it again.
+- **Postponed:** put it on the watch list as `postponed`. It is due again when one more run sees it.
 
 ## 4. Clean up the list
 

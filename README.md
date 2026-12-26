@@ -30,7 +30,15 @@ It needs [Claude Code](https://code.claude.com), Node.js for the hook, and the [
 
 ## It learns from its runs
 
-After each run, mistakes that could come back go on a watch list. It lives in the memory that Claude Code keeps for each project, so it stays on your computer. A mistake that shows up a second time is due: the stage Refine then proposes a lasting fix, such as a check, a pointer in the docs or a new standard. It also runs after every fifth run, and when you type `/refine`. You decide on each proposal.
+After each run, Recap sorts what went wrong:
+
+- **Certain:** the cause and the fix are clear, and other changes would profit. The stage Refine proposes the fix in the same run.
+- **Uncertain:** it goes on a watch list, with what is unclear. When a second run sees it, Refine takes it up.
+- **Plain slip:** it is already fixed in the change, and recorded nowhere.
+
+Refine proposes the smallest edit that prevents the mistake, such as a check, a line in a skill or a rule, or another stage, with the evidence from the run. You decide on each proposal. It also looks back after every fifth run, and when you type `/refine`.
+
+The watch list lives in the memory that Claude Code keeps for each project, so it stays on your computer.
 
 The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/main/skills/engineering/retro/SKILL.md) by Matt Pocock.
 
