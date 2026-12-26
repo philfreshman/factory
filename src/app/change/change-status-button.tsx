@@ -11,7 +11,7 @@ export function ChangeStatusButton() {
     }
     const isRunning = change.state.status === "running";
     return (
-        <Button variant="outline" size="sm" onClick={() => change.updatePanel({ isOpen: true })}>
+        <Button variant="outline" size="sm" onClick={() => change.openPanel()}>
             {isRunning ? (
                 <Spinner data-icon="inline-start" role="presentation" aria-label={undefined} />
             ) : (

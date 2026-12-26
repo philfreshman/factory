@@ -37,8 +37,30 @@ export const CHANGE_ROUTES = {
     discard: "/discard",
 } as const;
 
+/** Which models a person can choose, by the name that `claude --model` takes. */
+export const MODELS = {
+    "claude-fable-5-2": "Fable 5.2",
+    "claude-opus-5-6": "Opus 5.6",
+    "claude-sonnet-5-6": "Sonnet 5.6",
+    "claude-haiku-5-5": "Haiku 5.5",
+} as const;
+
+/** How much a model thinks, by the name that `claude --effort` takes. */
+export const EFFORTS = {
+    low: "Low",
+    medium: "Medium",
+    high: "High",
+    xhigh: "Extra high",
+    max: "Max",
+} as const;
+
+export type Model = keyof typeof MODELS;
+export type Effort = keyof typeof EFFORTS;
+
 export interface ChangeRequest {
     request: string;
+    model: Model;
+    effort: Effort;
 }
 
 /** The body of every answer that isn't a success. */

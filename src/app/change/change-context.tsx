@@ -1,11 +1,19 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import type { ReactNode, RefObject } from "react";
 import { useStoredState } from "@/app/change/use-stored-state";
-import type { ChangeState } from "@/change-types";
+import type { ChangeRequest, ChangeState } from "@/change-types";
 import { watchChange } from "@/lib/change-client";
 
 /** What the person does in the panel. It has to survive a reload while Claude Code works. */
-interface PanelState {
+interface PanelState extends Pick<ChangeRequest, "model" | "effort"> {
     isOpen: boolean;
     /** The start of the request, from the button that opened the panel. */
     about: string;
@@ -16,10 +24,19 @@ interface ChangeContextValue extends PanelState {
     /** `null` until the server has told it. */
     state: ChangeState | null;
     updatePanel: (changes: Partial<PanelState>) => void;
+    /** Opens the panel, or leads back to it when it is open. */
+    openPanel: (changes?: Pick<PanelState, "about">) => void;
+    input: RefObject<HTMLTextAreaElement | null>;
 }
 
 const PANEL_KEY = "factory-change-panel";
-const CLOSED_PANEL: PanelState = { isOpen: false, about: "", draft: "" };
+const CLOSED_PANEL: PanelState = {
+    isOpen: false,
+    about: "",
+    draft: "",
+    model: "claude-opus-5-6",
+    effort: "high",
+};
 
 const ChangeContext = createContext<ChangeContextValue | null>(null);
 
@@ -41,7 +58,18 @@ function WatchingProvider({ children }: { children: ReactNode }) {
         void watchChange(setState, controller.signal);
         return () => controller.abort();
     }, []);
-    const value = useMemo(() => ({ ...panel, state, updatePanel }), [panel, state, updatePanel]);
+    const input = useRef<HTMLTextAreaElement>(null);
+    const openPanel = useCallback<ChangeContextValue["openPanel"]>(
+        (changes) => {
+            updatePanel({ ...changes, isOpen: true });
+            input.current?.focus();
+        },
+        [updatePanel],
+    );
+    const value = useMemo(
+        () => ({ ...panel, state, updatePanel, openPanel, input }),
+        [panel, state, updatePanel, openPanel],
+    );
     return <ChangeContext value={value}>{children}</ChangeContext>;
 }
 

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { ChangeRequest } from "../src/change-types.ts";
 import { type ClaudeEvent, readClaudeEvents } from "./claude-events.ts";
 
 const COMMAND = "claude";
@@ -30,17 +31,24 @@ export interface ClaudeRun {
 
 interface ClaudeRunOptions {
     root: string;
-    request: string;
+    request: ChangeRequest;
     /** The session to go on with. */
     sessionId?: string;
     onEvent: (event: ClaudeEvent) => void;
 }
 
 /** The skill in front also keeps a request that starts with `-` from being read as an option. */
-export function claudeArguments(request: string, sessionId?: string): string[] {
+export function claudeArguments(
+    { request, model, effort }: ChangeRequest,
+    sessionId?: string,
+): string[] {
     return [
         "-p",
         `${SKILL} ${request}`,
+        "--model",
+        model,
+        "--effort",
+        effort,
         "--output-format",
         "stream-json",
         "--verbose",

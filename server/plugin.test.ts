@@ -21,6 +21,7 @@ const PAGE = {
     // Vite keeps its cache there.
     ".gitignore": ".vite\n",
 };
+const REQUEST = { request: "Change it", model: "claude-opus-5-6", effort: "high" };
 const LONG_TEXT_LENGTH = 100_000;
 
 const configFor = (root: string, plugin = changePlugin): InlineConfig => ({
@@ -71,7 +72,7 @@ it("changes files on request, and discards them", async () => {
     await installFakeClaude(FAKE);
     const origin = await startServer(await createGitRepository(PAGE));
 
-    expect((await post(origin, "/change", { request: "Change it" })).status).toBe(204);
+    expect((await post(origin, "/change", REQUEST)).status).toBe(204);
     const { diff } = await untilState(origin, ({ status }) => status === "review");
     expect(diff).toContain("+Changed");
 
@@ -85,7 +86,7 @@ it("changes files on request, and discards them", async () => {
 it("goes on with the change after the server started again", async () => {
     await installFakeClaude(FAKE);
     const root = await createGitRepository(PAGE);
-    await post(await startServer(root), "/change", { request: "Change it" });
+    await post(await startServer(root), "/change", REQUEST);
 
     // Vite loads its config again, with everything that it imports.
     vi.resetModules();
@@ -101,7 +102,7 @@ it("shows short paths, also when the root ends with a slash", async () => {
     // The process names its folder without links, and macOS has one in the path of temporary files.
     const root = await realpath(await createGitRepository(PAGE));
     const origin = await startServer(`${root}/`);
-    await post(origin, "/change", { request: "Change it" });
+    await post(origin, "/change", REQUEST);
     const { entries } = await untilState(origin, ({ status }) => status === "review");
     expect(entries).toContainEqual({ kind: "step", text: "Write a.md" });
 });
@@ -129,9 +130,11 @@ function statusForHost(origin: string, path: string, host: string): Promise<numb
 }
 
 it.each([
-    ["without a text", { request: " " }, 400],
+    ["without a text", { ...REQUEST, request: " " }, 400],
     ["with something else", [], 400],
-    ["that is too long", { request: "a".repeat(LONG_TEXT_LENGTH) }, 413],
+    ["for an unknown model", { ...REQUEST, model: "--resume" }, 400],
+    ["with an unknown effort", { ...REQUEST, effort: "toString" }, 400],
+    ["that is too long", { ...REQUEST, request: "a".repeat(LONG_TEXT_LENGTH) }, 413],
 ])("refuses a request %s", async (_name, body, status) => {
     const origin = await startServer(await createGitRepository(PAGE));
     expect((await post(origin, "/change", body)).status).toBe(status);

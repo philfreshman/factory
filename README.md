@@ -16,7 +16,7 @@ The app draws the blueprint and shows every agent, skill, rule and hook, with wh
 
 ## Change the factory
 
-Select a stage, an agent, a skill, a rule or a hook in the app, press "Change in Claude Code" and say what should change. Claude Code edits the files, and the app shows its answer and the diff. Answer to go on, or decide:
+Select a stage, an agent, a skill, a rule or a hook in the app, press "Change in Claude Code" and say what should change. Below the text you choose the model and how much it thinks. Claude Code edits the files, and the app shows its answer and the diff. Answer to go on, or decide:
 
 - **Keep** leaves the change in your files, uncommitted.
 - **Discard** takes back what Claude Code changed, after a question.

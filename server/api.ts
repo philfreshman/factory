@@ -1,5 +1,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { CHANGE_ROUTES, type ChangeRefusal } from "../src/change-types.ts";
+import {
+    CHANGE_ROUTES,
+    type ChangeRefusal,
+    type ChangeRequest,
+    type Effort,
+    EFFORTS,
+    type Model,
+    MODELS,
+} from "../src/change-types.ts";
 import type { ChangeSession } from "./change-session.ts";
 import { Refusal, statusOf } from "./refusal.ts";
 import { isFromOwnPage } from "./request-guard.ts";
@@ -53,20 +61,28 @@ function refuse(response: ServerResponse, error: unknown): void {
         .end(JSON.stringify(body));
 }
 
-async function readRequest(message: IncomingMessage): Promise<string> {
-    const request = parseRequest(await readBody(message));
-    if (request === undefined) throw new Refusal("The request has no text.", 400);
-    return request;
+async function readRequest(message: IncomingMessage): Promise<ChangeRequest> {
+    const { request, model, effort } = parseObject(await readBody(message));
+    if (typeof request !== "string" || request.trim() === "") {
+        throw new Refusal("The request has no text.", 400);
+    }
+    if (!isModel(model)) throw new Refusal("The app doesn't offer this model.", 400);
+    if (!isEffort(effort)) throw new Refusal("The app doesn't offer this effort.", 400);
+    return { request, model, effort };
 }
 
-function parseRequest(body: string): string | undefined {
+function parseObject(body: string): Partial<Record<keyof ChangeRequest, unknown>> {
     try {
-        const { request } = JSON.parse(body);
-        return typeof request === "string" && request.trim() !== "" ? request : undefined;
+        return Object(JSON.parse(body));
     } catch {
-        return undefined;
+        return {};
     }
 }
+
+const isModel = (value: unknown): value is Model =>
+    typeof value === "string" && Object.hasOwn(MODELS, value);
+const isEffort = (value: unknown): value is Effort =>
+    typeof value === "string" && Object.hasOwn(EFFORTS, value);
 
 async function readBody(message: IncomingMessage): Promise<string> {
     const chunks: Buffer[] = [];

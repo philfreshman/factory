@@ -15,11 +15,7 @@ export function ChangeButton({ prompt }: { prompt: string }) {
         return <CopyPrompt key={prompt} prompt={prompt} />;
     }
     return (
-        <Button
-            variant="outline"
-            size="sm"
-            onClick={() => change.updatePanel({ isOpen: true, about: prompt })}
-        >
+        <Button variant="outline" size="sm" onClick={() => change.openPanel({ about: prompt })}>
             <SparklesIcon data-icon="inline-start" />
             Change in Claude Code
         </Button>

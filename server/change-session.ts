@@ -1,4 +1,4 @@
-import type { ChangeEntry, ChangeState } from "../src/change-types.ts";
+import type { ChangeEntry, ChangeRequest, ChangeState } from "../src/change-types.ts";
 import type { ClaudeEvent } from "./claude-events.ts";
 import { type ClaudeRun, startClaude } from "./claude-process.ts";
 import { Refusal } from "./refusal.ts";
@@ -16,7 +16,7 @@ export interface ChangeSession {
     /** Calls `onState` with the state now and after each update. Returns how to stop. */
     watch: (onState: (state: ChangeState) => void) => () => void;
     /** Starts a change, or goes on with the one in review. */
-    start: (request: string) => Promise<void>;
+    start: (request: ChangeRequest) => Promise<void>;
     cancel: () => void;
     keep: () => void;
     discard: () => Promise<void>;
@@ -106,7 +106,7 @@ export function createChangeSession(root: string): ChangeSession {
                 isCancelled = false;
                 const entries: ChangeEntry[] = [
                     ...state.entries,
-                    { kind: "request", text: request },
+                    { kind: "request", text: request.request },
                 ];
                 update({ status: "running", entries, diff: "", outcome: undefined });
                 run = startClaude({ root, request, sessionId, onEvent });

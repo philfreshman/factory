@@ -56,13 +56,13 @@ export function App({ factory, canChange = false }: AppProps) {
                                 key={page}
                                 ref={main}
                                 tabIndex={-1}
-                                className="min-h-0 flex-1 overflow-auto outline-none"
+                                className="peer min-h-0 flex-1 overflow-auto outline-none"
                             >
                                 <Page route={route} />
                             </main>
+                            <ChangePanel />
                         </div>
                     </SidebarProvider>
-                    <ChangePanel />
                 </TooltipProvider>
             </ChangeProvider>
         </FactoryProvider>

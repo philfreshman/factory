@@ -22,7 +22,7 @@ export function Conversation({ state: { status, entries, diff } }: { state: Chan
         <MessageScrollerProvider autoScroll>
             <MessageScroller className="flex-1">
                 <MessageScrollerViewport>
-                    <MessageScrollerContent className="gap-4 p-4">
+                    <MessageScrollerContent className="gap-4 p-2">
                         {groupSteps(entries).map((group, index) => (
                             // Entries are only added at the end.
                             // oxlint-disable-next-line react/no-array-index-key

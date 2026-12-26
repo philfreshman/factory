@@ -81,9 +81,56 @@ it("sends what the person wants, with what is selected", async () => {
     fireEvent.click(panel.getByRole("button", { name: "Send" }));
 
     await waitFor(() =>
-        expect(sent).toEqual([{ path: "/api/change", body: { request: `${PROMPT}Be brief` } }]),
+        expect(sent).toEqual([
+            {
+                path: "/api/change",
+                body: { request: `${PROMPT}Be brief`, model: "claude-opus-5-6", effort: "high" },
+            },
+        ]),
     );
     await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe(""));
+});
+
+it("sends the model and the effort that the person chose, also after a reload", async () => {
+    await open(IDLE);
+    const panel = await openPanel();
+    fireEvent.click(panel.getByRole("button", { name: /Opus 5.6/ }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Sonnet 5.6" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Low" }));
+    cleanup();
+
+    await open(IDLE);
+    const reloaded = await findPanel();
+    expect(reloaded.getByRole("button", { name: /Sonnet 5.6\s*Low/ })).toBeTruthy();
+    fireEvent.change(reloaded.getByRole("textbox"), { target: { value: "Be brief" } });
+    fireEvent.click(reloaded.getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+        expect(sent[0]?.body).toMatchObject({ model: "claude-sonnet-5-6", effort: "low" }),
+    );
+});
+
+it("leaves the page usable, and stays open on the next one", async () => {
+    await open(IDLE);
+    await openPanel();
+    // A modal dialog would hide the page from the roles.
+    expect(screen.getByRole("main")).toBeTruthy();
+    act(() => {
+        window.location.hash = "#/rules/code";
+    });
+    await screen.findByRole("heading", { level: 1, name: "code" });
+    const panel = await openPanel();
+    expect(panel.getByLabelText(/change the rule code/)).toBe(document.activeElement);
+});
+
+it("closes with Escape, and gives the focus back", async () => {
+    await open(IDLE);
+    const opener = button("Change in Claude Code");
+    opener.focus();
+    const input = (await openPanel()).getByRole("textbox");
+    expect(document.activeElement).toBe(input);
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(opener);
 });
 
 it("keeps the text when the server refuses, and says why", async () => {

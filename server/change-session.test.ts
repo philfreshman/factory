@@ -4,6 +4,7 @@ import { readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createRepository, writeInto } from "../model/temporary-factory.ts";
+import type { ChangeRequest } from "../src/change-types.ts";
 import { createChangeSession } from "./change-session.ts";
 import {
     commitAll,
@@ -39,6 +40,11 @@ fs.writeFileSync("${RULE}", "# Half\\n");
 setInterval(() => {}, 1000);
 `;
 
+const ask = (request: string): ChangeRequest => ({
+    request,
+    model: "claude-opus-5-6",
+    effort: "high",
+});
 const statusOf = (root: string) => git(root, "status", "--porcelain");
 const readRule = (root: string) => readFile(join(root, RULE), "utf8");
 
@@ -46,7 +52,7 @@ async function review(claude: string, files = PROJECT) {
     const fake = await installFakeClaude(claude);
     const root = await createGitRepository(files);
     const session = createChangeSession(root);
-    await session.start("Change it");
+    await session.start(ask("Change it"));
     const state = await untilStatus(session, "review");
     return { fake, root, session, state };
 }
@@ -56,6 +62,10 @@ it("starts Claude Code with the skill, in a mode that only edits", async () => {
     expect(await fake.readArguments()).toEqual([
         "-p",
         "/change-factory Change it",
+        "--model",
+        "claude-opus-5-6",
+        "--effort",
+        "high",
         "--output-format",
         "stream-json",
         "--verbose",
@@ -86,7 +96,7 @@ it("goes on with the same session, and compares with the first start", async () 
         fs.appendFileSync("${RULE}", args.includes("--resume") ? "Second\\n" : "First\\n");
         result("Done.");
     `);
-    await session.start("--more");
+    await session.start(ask("--more"));
     const state = await untilStatus(session, "review");
 
     const args = await fake.readArguments();
@@ -107,9 +117,9 @@ it("keeps the change without a commit", async () => {
     expect(stateOf(session)).toEqual({ status: "idle", entries: [], diff: "", outcome: "kept" });
     expect(await readRule(root)).toBe("# Changed\n");
 
-    await expect(session.start("Next")).rejects.toThrow("There are uncommitted changes");
+    await expect(session.start(ask("Next"))).rejects.toThrow("There are uncommitted changes");
     commitAll(root);
-    await session.start("Next");
+    await session.start(ask("Next"));
     expect((await untilStatus(session, "review")).outcome).toBeUndefined();
 });
 
@@ -151,7 +161,9 @@ it("doesn't discard after a commit", async () => {
 it("doesn't go on when the person changed a file since", async () => {
     const { root, session } = await review(CHANGE_FILES);
     await writeInto(root, "notes.md", "Mine, changed\n");
-    await expect(session.start("More")).rejects.toThrow("Files changed after Claude Code stopped");
+    await expect(session.start(ask("More"))).rejects.toThrow(
+        "Files changed after Claude Code stopped",
+    );
 });
 
 it("doesn't start while files of the person aren't committed", async () => {
@@ -159,7 +171,7 @@ it("doesn't start while files of the person aren't committed", async () => {
     const root = await createGitRepository(PROJECT);
     await writeInto(root, "new.md", "Mine\n");
     const session = createChangeSession(root);
-    await expect(session.start("Change it")).rejects.toThrow(
+    await expect(session.start(ask("Change it"))).rejects.toThrow(
         /There are uncommitted changes.*: `new.md`$/,
     );
     expect(stateOf(session).status).toBe("idle");
@@ -170,10 +182,10 @@ it("allows one run at a time, and shows what a cancelled one left", async () => 
     await installFakeClaude(WAIT_FOR_SIGNAL);
     const root = await createGitRepository(PROJECT);
     const session = createChangeSession(root);
-    const first = session.start("Change it");
-    await expect(session.start("Another")).rejects.toThrow("already works");
+    const first = session.start(ask("Change it"));
+    await expect(session.start(ask("Another"))).rejects.toThrow("already works");
     await first;
-    await expect(session.start("Another")).rejects.toThrow("already works");
+    await expect(session.start(ask("Another"))).rejects.toThrow("already works");
     expect(() => session.keep()).toThrow("no change to decide");
     await expect(session.discard()).rejects.toThrow("no change to decide");
 
@@ -215,7 +227,7 @@ it("says how to get Claude Code when it is missing", async () => {
     vi.stubEnv("PATH", folder);
     try {
         const session = createChangeSession(root);
-        await session.start("Change it");
+        await session.start(ask("Change it"));
         const state = await untilStatus(session, "review");
         expect(state.entries.at(-1)?.text).toContain("Claude Code wasn't found");
     } finally {
