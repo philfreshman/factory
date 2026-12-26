@@ -11,12 +11,12 @@ const dimmedIn = ({ nodes }: ReturnType<typeof toGraph>) =>
 const emphasisIn = ({ edges }: ReturnType<typeof toGraph>) =>
     Object.fromEntries(edges.map(({ id, data }) => [id, data?.emphasis]));
 
-it("highlights everything around the selected definition and dims the rest", () => {
+it("highlights the direct neighbours of the selected definition and dims the rest", () => {
     const graph = toGraph(layout, factory, "rule:c");
-    expect(dimmedIn(graph).toSorted()).toEqual(["blueprint", "rule:d"]);
+    expect(dimmedIn(graph).toSorted()).toEqual(["blueprint", "rule:a", "rule:d"]);
     expect(emphasisIn(graph)).toEqual({
         "rule:b->rule:c": "selected",
-        "rule:a->rule:b": "related",
+        "rule:a->rule:b": "dimmed",
         "rule:a->rule:d": "dimmed",
     });
 });

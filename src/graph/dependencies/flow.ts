@@ -5,7 +5,6 @@ import type { Rect } from "../canvas/geometry";
 import type { DefinitionNode, HeadingNode } from "./definition-node";
 import type { DependencyEdge } from "./dependency-edge";
 import type { DependencyLayout, PlacedDependency } from "./layout";
-import { edgeId, findRelated, type Related } from "./reach";
 
 const HEADING_ID = "alone-heading";
 const HEADING_TEXT = "Without dependencies";
@@ -18,7 +17,7 @@ export function toGraph(
     selected: DefinitionId | null,
 ): { nodes: DependencyNode[]; edges: DependencyEdge[] } {
     const isShown = selected !== null && layout.cards.has(selected);
-    const related = isShown ? findRelated(selected, factory.dependencies) : undefined;
+    const related = isShown ? findNeighbours(selected, factory.dependencies) : undefined;
     const cards = [...layout.cards].map(([id, rect]) =>
         toCard(id, rect, factory, selected, related),
     );
@@ -34,12 +33,12 @@ function toCard(
     rect: Rect,
     factory: Factory,
     selected: DefinitionId | null,
-    related: Related | undefined,
+    related: Set<string> | undefined,
 ): DefinitionNode {
     const definition = factory.definitions.find((candidate) => candidate.id === id);
     const { kind, name } = definition ?? ({ kind: BLUEPRINT_ID, name: factory.name } as const);
     const isSelected = id === selected;
-    const isDimmed = related !== undefined && !related.nodes.has(id);
+    const isDimmed = related !== undefined && !related.has(id);
     return {
         ...toFlowNode({
             id,
@@ -60,29 +59,29 @@ function toEdge(
     { dependency, points }: PlacedDependency,
     factory: Factory,
     selected: DefinitionId | null,
-    related: Related | undefined,
+    related: Set<string> | undefined,
 ): DependencyEdge {
     const { from, to } = dependency;
-    const id = edgeId(dependency);
     return {
-        id,
+        id: `${from}->${to}`,
         type: "dependency",
         source: from,
         target: to,
-        data: { points, emphasis: emphasisOf(dependency, selected, related) },
+        data: { points, emphasis: emphasisOf(dependency, related && selected) },
         ariaLabel: `${nameOf(from, factory)} needs ${nameOf(to, factory)}`,
         domAttributes: { "aria-roledescription": undefined },
     };
 }
 
-function emphasisOf(
-    dependency: Dependency,
-    selected: DefinitionId | null,
-    related: Related | undefined,
-): Emphasis {
-    if (!related) return "none";
-    if (dependency.from === selected || dependency.to === selected) return "selected";
-    return related.edges.has(edgeId(dependency)) ? "related" : "dimmed";
+function emphasisOf({ from, to }: Dependency, selected: DefinitionId | null | undefined): Emphasis {
+    if (!selected) return "none";
+    return from === selected || to === selected ? "selected" : "dimmed";
+}
+
+/** Only the direct ones: the parts of a factory name each other in circles, so all are related. */
+function findNeighbours(id: DefinitionId, dependencies: Dependency[]): Set<string> {
+    const touching = dependencies.filter(({ from, to }) => from === id || to === id);
+    return new Set([id, ...touching.flatMap(({ from, to }) => [from, to])]);
 }
 
 function nameOf(id: string, factory: Factory): string {
