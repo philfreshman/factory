@@ -4,6 +4,21 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Factory</title>
+        <script>
+            // The same choice as in src/lib/theme.ts, made here before the first paint. Otherwise a
+            // dark page would flash white until the app has loaded.
+            (() => {
+                let theme = null;
+                try {
+                    theme = localStorage.getItem("factory-theme");
+                } catch {}
+                const isDark =
+                    theme === "dark" ||
+                    (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+                document.documentElement.classList.toggle("dark", isDark);
+                document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+            })();
+        </script>
     </head>
     <body>
         <div id="root"></div>
