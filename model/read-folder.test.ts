@@ -13,6 +13,13 @@ it("lists every text file sorted by path, without personal ones", async () => {
         ".claude/skills/a/logo.png": new Uint8Array([137, 80, 0]),
         ".claude/settings.local.json": '{"mine":true}',
         ".claude/worktrees/x/.claude/rules/a.md": "# Copy\n",
+        ".claude/.env": "secret",
+        ".claude/notes.txt": "secret",
+        ".claude/CLAUDE.local.md": "secret",
+        ".claude/settings.local.json.bak": "secret",
+        ".claude/agent-memory-local/a/MEMORY.md": "secret",
+        ".claude/skills/a/.env.production": "secret",
+        ".claude/skills/a/node_modules/x/index.js": "secret",
         ".claude/README.md": "# Read me\n",
         "README.md": "# Outside\n",
     });
