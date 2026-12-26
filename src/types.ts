@@ -2,7 +2,7 @@
 
 export type StageKind = "start" | "work" | "group" | "end";
 
-export type StageColor = "blue" | "orange" | "pink" | "purple" | "green";
+export type StageColor = "blue" | "orange" | "pink" | "purple" | "green" | "teal";
 
 export interface Stage {
     id: string;

@@ -28,17 +28,23 @@ Type this in a Claude Code session of a project that has the factory:
 
 It needs [Claude Code](https://code.claude.com), Node.js for the hook, and the [GitHub CLI](https://cli.github.com), signed in. There is no installer for other projects yet.
 
+## It learns from its runs
+
+After each run, mistakes that could come back go on a watch list. It lives in the memory that Claude Code keeps for each project, so it stays on your computer. A mistake that shows up a second time is due: the stage Refine then proposes a lasting fix, such as a check, a pointer in the docs or a new standard. It also runs after every fifth run, and when you type `/refine`. You decide on each proposal.
+
+The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/main/skills/engineering/retro/SKILL.md) by Matt Pocock.
+
 ## What is where
 
-| Path                   | What it holds                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------ |
-| `.claude/factory.yaml` | The blueprint: stages, who does them, and when the next one starts                               |
-| `.claude/agents/`      | One worker for each stage                                                                        |
-| `.claude/skills/`      | `deliver` runs the blueprint, `recap` closes a run, `change-factory` says how to change all this |
-| `.claude/rules/`       | What holds in more than one stage                                                                |
-| `.claude/hooks/`       | Asks you before merges, releases and pushes to protected branches                                |
-| `model/`               | Reads `.claude/` for the app and finds broken references                                         |
-| `src/`                 | The app                                                                                          |
+| Path                   | What it holds                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `.claude/factory.yaml` | The blueprint: stages, who does them, and when the next one starts                                                                   |
+| `.claude/agents/`      | One worker for each stage                                                                                                            |
+| `.claude/skills/`      | `deliver` runs the blueprint, `recap` closes a run, `refine` proposes how to do better, `change-factory` says how to change all this |
+| `.claude/rules/`       | What holds in more than one stage                                                                                                    |
+| `.claude/hooks/`       | Asks you before merges, releases and pushes to protected branches                                                                    |
+| `model/`               | Reads `.claude/` for the app and finds broken references                                                                             |
+| `src/`                 | The app                                                                                                                              |
 
 ## Limits
 

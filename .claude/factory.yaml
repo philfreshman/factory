@@ -80,11 +80,23 @@ stages:
     kind: work
     skill: recap
     color: green
-    summary: Tells the human what happened, and proposes a rule for each mistake that keeps coming back.
+    summary: Tells the human what happened, and puts mistakes that could come back on the watch list.
     inputs:
-      - The verdicts and findings of every stage.
+      - The reports of every stage.
     outputs:
-      - One comment on the issue, and proposed rules for the human to accept.
+      - One comment on the issue.
+      - The watch list, with the number of runs since the last refine and what is due.
+
+  - id: refine
+    name: Refine
+    kind: work
+    skill: refine
+    color: teal
+    summary: Looks back over the last runs and proposes how the project and the factory can prevent what went wrong.
+    inputs:
+      - The watch list, and the reports of the runs in this session.
+    outputs:
+      - Proposals, the worst first, each with its evidence and the place where it goes.
 
   - id: end
     name: End
@@ -144,5 +156,14 @@ transitions:
     when: Delivery has ended, also when it was blocked.
 
   - from: recap
+    to: refine
+    when: A finding on the watch list is due, or five runs have ended since the last refine.
+
+  - from: recap
     to: end
-    when: The comment is on the issue.
+    when: Nothing is due.
+
+  - from: refine
+    to: end
+    when: Each proposal is accepted, dropped or left on the watch list.
+    gate: The human decides on each proposal.

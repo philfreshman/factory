@@ -1,6 +1,6 @@
 ---
 name: recap
-description: Write the closing comment of a factory run on its issue, and propose a rule or a check for mistakes that would come back. Use at the recap stage of a run.
+description: Write the closing comment of a factory run on its issue, and put mistakes that could come back on the watch list. Use at the recap stage of a run.
 ---
 
 # Recap
@@ -22,12 +22,12 @@ Post one comment, short enough to read on a phone. If an earlier run left one, p
 <Review rounds, and findings that are still open.>
 ```
 
-## 2. Propose what would prevent it next time
+## 2. Update the watch list
 
-Look at every finding and blocker of this run: would it have happened if a rule or an automated check had been there? For those that would come back in other changes, propose to the human in the chat, in this order:
+The watch list holds mistakes that one run alone doesn't prove worth fixing. Its place and format are in `.claude/skills/refine/watch-list.md`.
 
-1. **An automated check,** if a machine can decide it: a lint rule, a type, a test, a CI step.
-2. **A line in the project's coding standards,** if it takes judgement and is about this project.
-3. **A change to the factory,** if it would help in every project. It is made with the skill `/change-factory`.
+1. Add one to the number of runs.
+2. Go through every finding, blocker and detour of this run: a review round, a check that was red for a reason nobody expected, a file that took long to find. Ask whether it could happen again **in another change**. A plain slip in this change is done with its fix.
+3. If the list has the same mistake already, add this run to it. Two entries are the same when one change would prevent both. Otherwise add it as new.
 
-Give the finding, the proposed text, and where it goes. The human accepts or drops each one. Most runs propose nothing.
+Done when every finding of the run is on the list or was a plain slip. Tell the foreman the number of runs and which findings are due.

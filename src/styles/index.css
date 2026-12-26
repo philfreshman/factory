@@ -17,6 +17,7 @@
     --color-stage-pink: var(--stage-pink);
     --color-stage-purple: var(--stage-purple);
     --color-stage-green: var(--stage-green);
+    --color-stage-teal: var(--stage-teal);
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
@@ -70,6 +71,7 @@
     --stage-pink: oklch(0.56 0.21 355);
     --stage-purple: oklch(0.54 0.23 295);
     --stage-green: oklch(0.53 0.15 150);
+    --stage-teal: oklch(0.53 0.1 200);
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -115,6 +117,7 @@
     --stage-pink: oklch(0.72 0.18 355);
     --stage-purple: oklch(0.72 0.16 295);
     --stage-green: oklch(0.78 0.17 150);
+    --stage-teal: oklch(0.78 0.12 200);
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);

@@ -21,7 +21,7 @@ export interface Blueprint {
 }
 
 const STAGE_KINDS: readonly StageKind[] = ["start", "work", "group", "end"];
-const STAGE_COLORS: readonly StageColor[] = ["blue", "orange", "pink", "purple", "green"];
+const STAGE_COLORS: readonly StageColor[] = ["blue", "orange", "pink", "purple", "green", "teal"];
 
 export function readBlueprint(file: FactoryFile | undefined, report: Report): Blueprint {
     if (!file) report(BLUEPRINT_PATH, "The blueprint is missing. Create this file with `stages`.");

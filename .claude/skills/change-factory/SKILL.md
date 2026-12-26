@@ -18,7 +18,7 @@ The app only shows the factory. Every change is made here, in a session, and the
 | What must hold even if an agent forgets it         | `.claude/hooks/`, registered in `.claude/settings.json` |
 | What is true for one project only                  | that project's `CLAUDE.md`                              |
 
-Say each thing in one place, and point to it from the others by its path, such as `.claude/rules/git.md`. The app reads these paths to show what depends on what.
+Say each thing in one place, and point to it from the others by its path from the root of the repository. The app reads these paths to show what depends on what.
 
 ## Steps
 

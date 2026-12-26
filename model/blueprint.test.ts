@@ -148,7 +148,7 @@ describe("problems of the blueprint", () => {
 
         expect(messages).toEqual([
             "The stage `a` has the unknown kind `wrok`. Use one of: start, work, group, end.",
-            "The stage `a` has the unknown color `red`. Use one of: blue, orange, pink, purple, green.",
+            "The stage `a` has the unknown color `red`. Use one of: blue, orange, pink, purple, green, teal.",
             "The stage `a` is done by the agent `nobody`, which doesn't exist. Create it or correct the name.",
             "The stage `b` is done by the skill `nothing`, which doesn't exist. Create it or correct the name.",
         ]);
