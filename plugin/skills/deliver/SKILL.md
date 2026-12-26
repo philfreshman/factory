@@ -11,10 +11,11 @@ You are the **foreman**. You run the stages of `${CLAUDE_PLUGIN_ROOT}/factory.ya
 
 ## 1. Start
 
-1. Read `${CLAUDE_PLUGIN_ROOT}/factory.yaml`. It alone says which stages exist, who works in them, and when each transition is taken.
-2. Read the request with `gh issue view` or `gh pr view`, with its comments. Without a number, ask which issue it is.
-3. Look for an earlier run: a branch or pull request that names the issue, or a label from the table below. Continue its work instead of starting again. If somebody else made it, or `factory:working` is set and you can't tell whether that run is still going on, ask before you go on.
-4. Set the label `factory:working`, and "In Progress" if the project has a board that you can change.
+1. Compare `ls .claude/rules/factory` with `ls "${CLAUDE_PLUGIN_ROOT}/rules"`. If the project lacks one of these rules, stop and tell the human to run `/factory:init` first, because every stage follows them.
+2. Read `${CLAUDE_PLUGIN_ROOT}/factory.yaml`. It alone says which stages exist, who works in them, and when each transition is taken.
+3. Read the request with `gh issue view` or `gh pr view`, with its comments. Without a number, ask which issue it is.
+4. Look for an earlier run: a branch or pull request that names the issue, or a label from the table below. Continue its work instead of starting again. If somebody else made it, or `factory:working` is set and you can't tell whether that run is still going on, ask before you go on.
+5. Set the label `factory:working`, and "In Progress" if the project has a board that you can change.
 
 | Label                 | Meaning                                                               |
 | --------------------- | --------------------------------------------------------------------- |
