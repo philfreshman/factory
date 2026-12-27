@@ -32,6 +32,7 @@ const STEP_LOOKS = {
 
 const BAR_HEIGHT = 0.3;
 const TERMINAL_BAR_HEIGHT = 1;
+const NAME_HEIGHT = 1;
 
 export function drawPanel(view: View | null, context: PanelContext) {
     const { Box, Text } = context.ui;
@@ -98,12 +99,18 @@ function drawCurrent(issue: IssueView, context: PanelContext) {
         color,
         <Box flexDirection="column" gap="xs">
             <Box justifyContent="space-between" gap="sm">
-                <Text size="heading" weight="bold" color={color}>
-                    {headline}
-                </Text>
+                <Box gap="sm" alignItems="center">
+                    <Text size="heading" weight="bold" color={color}>
+                        {headline}
+                    </Text>
+                    {detail && (
+                        <Text dimColor wrap="truncate-end">
+                            {detail}
+                        </Text>
+                    )}
+                </Box>
                 {time && <Text tabular>{time}</Text>}
             </Box>
-            {detail && <Text dimColor>{detail}</Text>}
             {steps.length > 0 && drawStageBar(issue, context)}
             {finished.length > 0 && (
                 <Text size="footnote" dimColor>
@@ -226,7 +233,7 @@ function drawUnfolded({ number, steps }: IssueView, context: PanelContext) {
     );
 }
 
-/** One segment for each stage. The names show under the pointer, and the current one stands above. */
+/** One segment for each stage, below an empty line where the name of the one under the pointer shows. */
 function drawStageBar(
     { number, steps }: IssueView,
     { ui: { Box, Text }, isTerminal }: PanelContext,
@@ -238,7 +245,13 @@ function drawStageBar(
                 // The names of the last ones would otherwise run out of the panel.
                 const side = index < steps.length / 2 ? { left: 0 } : { right: 0 };
                 return (
-                    <Box key={`stage-${number}-${step.name}`} flexGrow={1} paddingY="xs">
+                    <Box
+                        key={`stage-${number}-${step.name}`}
+                        flexDirection="column"
+                        flexGrow={1}
+                        paddingBottom="xs"
+                    >
+                        <Box height={NAME_HEIGHT} />
                         <Box
                             width="100%"
                             height={height}
@@ -246,8 +259,7 @@ function drawStageBar(
                         />
                         <Box
                             position="absolute"
-                            // What comes later in the panel is painted over it, so it can't be below.
-                            bottom={1}
+                            top={0}
                             {...side}
                             display="none"
                             hover={{ display: "flex" }}
