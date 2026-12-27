@@ -6,6 +6,7 @@ import { layoutBlueprint } from "./blueprint/layout";
 import { GroupNodeView, StageNodeView } from "./blueprint/stage-node";
 import { TransitionEdgeView } from "./blueprint/transition-edge";
 import { GraphCanvas } from "./canvas/graph-canvas";
+import { rememberedView } from "./canvas/remembered-view";
 
 export interface BlueprintCanvasProps {
     factory: Factory;
@@ -13,6 +14,7 @@ export interface BlueprintCanvasProps {
     onSelect: (selection: BlueprintSelection) => void;
 }
 
+const REMEMBERED_VIEW = rememberedView("factory-blueprint-view");
 const NODE_TYPES = {
     stage: StageNodeView,
     // Not `group`, which the library styles itself.
@@ -29,6 +31,7 @@ export function BlueprintCanvas({ factory, selection, onSelect }: BlueprintCanva
     return (
         <GraphCanvas
             label={`Blueprint of ${factory.name}`}
+            rememberedView={REMEMBERED_VIEW}
             nodes={nodes}
             edges={edges}
             nodeTypes={NODE_TYPES}

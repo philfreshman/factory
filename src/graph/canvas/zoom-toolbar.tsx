@@ -2,11 +2,23 @@ import { Panel, useReactFlow } from "@xyflow/react";
 import { type LucideIcon, MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FIT_OPTIONS } from "./fit";
+import type { RememberedView } from "./remembered-view";
 
 const ZOOM_DURATION_MS = 200;
 
-export function ZoomToolbar() {
-    const { zoomIn, zoomOut, fitView } = useReactFlow();
+export function ZoomToolbar({ rememberedView }: { rememberedView: RememberedView }) {
+    const { zoomIn, zoomOut, fitView, getViewport } = useReactFlow();
+
+    async function zoomAndRemember(zoom: typeof zoomIn) {
+        await zoom({ duration: zoomDuration() });
+        rememberedView.save(getViewport());
+    }
+
+    function fitAndForget() {
+        rememberedView.forget();
+        void fitView({ ...FIT_OPTIONS, duration: zoomDuration() });
+    }
+
     return (
         <Panel position="bottom-right" className="m-3">
             <fieldset
@@ -16,18 +28,14 @@ export function ZoomToolbar() {
                 <ToolbarButton
                     label="Zoom out"
                     icon={MinusIcon}
-                    onClick={() => void zoomOut({ duration: zoomDuration() })}
+                    onClick={() => void zoomAndRemember(zoomOut)}
                 />
                 <ToolbarButton
                     label="Zoom in"
                     icon={PlusIcon}
-                    onClick={() => void zoomIn({ duration: zoomDuration() })}
+                    onClick={() => void zoomAndRemember(zoomIn)}
                 />
-                <ToolbarButton
-                    label="Fit to window"
-                    icon={MaximizeIcon}
-                    onClick={() => void fitView({ ...FIT_OPTIONS, duration: zoomDuration() })}
-                />
+                <ToolbarButton label="Fit to window" icon={MaximizeIcon} onClick={fitAndForget} />
             </fieldset>
         </Panel>
     );

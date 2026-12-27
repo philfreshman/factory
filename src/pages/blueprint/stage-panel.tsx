@@ -40,8 +40,8 @@ export function StagePanel({ stage }: { stage: Stage }) {
             <TextList title="Inputs" texts={stage.inputs} />
             <TextList title="Outputs" texts={stage.outputs} />
             <Gates transitions={[...transitionsOut, ...transitionsIn]} />
-            <Transitions title="Transitions out" transitions={transitionsOut} />
             <Transitions title="Transitions in" transitions={transitionsIn} />
+            <Transitions title="Transitions out" transitions={transitionsOut} />
             <Stages title="Nested stages" stages={nestedStagesOf(factory, stage.id)} />
             <Stages title="Part of" stages={parent ? [parent] : []} />
             <Integrations names={stage.integrations} />

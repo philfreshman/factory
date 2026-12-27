@@ -7,15 +7,17 @@ import {
     useReactFlow,
     useViewportStore,
 } from "@xyflow/react";
-import { type KeyboardEvent, useEffect } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import "@xyflow/react/base.css";
 import { FIT_OPTIONS } from "./fit";
 import "./graph-canvas.css";
+import type { RememberedView } from "./remembered-view";
 import { ZoomToolbar } from "./zoom-toolbar";
 
 interface GraphCanvasProps {
     /** What the canvas shows, for people who can't see it. */
     label: string;
+    rememberedView: RememberedView;
     nodes: Node[];
     edges: Edge[];
     nodeTypes: NodeTypes;
@@ -37,6 +39,7 @@ const KEYBOARD_HINTS = {
 /** A graph to look at: it can be moved, zoomed and selected from, and nothing in it can be changed. */
 export function GraphCanvas({
     label,
+    rememberedView,
     nodes,
     edges,
     nodeTypes,
@@ -45,6 +48,8 @@ export function GraphCanvas({
     onPickEdge,
     onPickNothing,
 }: GraphCanvasProps) {
+    const [firstView] = useState(rememberedView.read);
+
     // The library's own selection is off, because the page owns what is selected.
     function pickWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
         if (event.key === "Escape") return onPickNothing();
@@ -83,25 +88,45 @@ export function GraphCanvas({
             zIndexMode="manual"
             minZoom={MIN_ZOOM}
             maxZoom={MAX_ZOOM}
-            fitView
+            defaultViewport={firstView ?? undefined}
+            fitView={firstView === null}
             fitViewOptions={FIT_OPTIONS}
+            onMoveEnd={(event, view) => {
+                // Without an event the app moved the graph, and not a person.
+                if (event) rememberedView.save(view);
+            }}
             attributionPosition="bottom-left"
             ariaLabelConfig={KEYBOARD_HINTS}
         >
-            <FitToContainer />
-            <ZoomToolbar />
+            <FitToContainer isRestored={firstView !== null} rememberedView={rememberedView} />
+            <ZoomToolbar rememberedView={rememberedView} />
         </ReactFlow>
     );
 }
 
-function FitToContainer() {
+interface FitToContainerProps {
+    isRestored: boolean;
+    rememberedView: RememberedView;
+}
+
+/** Fits the graph whenever the size of the canvas changes, but leaves a restored view as it was. */
+function FitToContainer({ isRestored, rememberedView }: FitToContainerProps) {
     const { fitView } = useReactFlow();
     const width = useViewportStore((state) => state.width);
     const height = useViewportStore((state) => state.height);
 
+    const lastSize = useRef<string | null>(null);
+
     useEffect(() => {
-        if (width > 0 && height > 0) void fitView(FIT_OPTIONS);
-    }, [fitView, width, height]);
+        if (width === 0 || height === 0) return;
+        const size = `${width}x${height}`;
+        const isFirstSize = lastSize.current === null;
+        if (lastSize.current === size) return;
+        lastSize.current = size;
+        if (isFirstSize && isRestored) return;
+        rememberedView.forget();
+        void fitView(FIT_OPTIONS);
+    }, [fitView, width, height, isRestored, rememberedView]);
 
     return null;
 }
