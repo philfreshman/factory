@@ -11,6 +11,7 @@ import {
     touches,
 } from "../testing";
 import { type BlueprintLayout, layoutBlueprint } from "./layout";
+import { GROUP_BOTTOM_PADDING, GROUP_FOOTER_HEIGHT } from "./sizes";
 
 const nested = (parent: string, ids: string[]) => ids.map((id) => createStage(id, { parent }));
 
@@ -213,6 +214,20 @@ describe("arrows", () => {
             expect(a.some((part) => b.some((other) => touches(part, other)))).toBe(false);
         }
     });
+});
+
+it("leaves room to say who runs a group, also if only the group names somebody", () => {
+    const heightOfGroup = (worker?: "agent:builder") => {
+        const stages = [
+            { ...createStage("group", { kind: "group" }), worker },
+            ...nested("group", ["a"]),
+        ];
+        const { stages: placed } = layoutBlueprint(createFactory({ stages, transitions: [] }));
+        return placed.find(({ stage }) => stage.id === "group")?.rect.height ?? 0;
+    };
+    expect(heightOfGroup("agent:builder") - heightOfGroup()).toBe(
+        GROUP_FOOTER_HEIGHT - GROUP_BOTTOM_PADDING,
+    );
 });
 
 it("leaves out transitions to stages that don't exist", () => {
