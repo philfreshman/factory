@@ -12,6 +12,10 @@ import {
 } from "@/components/ui/breadcrumb";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { addressOf, HOME } from "@/lib/routes";
+import { cn } from "@/lib/utils";
+
+/** On a phone, the name of the factory would leave no room for the name of the page. */
+const ONLY_WHEN_WIDE = "max-sm:hidden";
 
 export function TopBar({ crumbs }: { crumbs: Crumb[] }) {
     return (
@@ -33,9 +37,9 @@ function CrumbTrail({ crumbs }: { crumbs: Crumb[] }) {
     const parents = [{ label: factory.name, address: addressOf(HOME) }, ...crumbs.slice(0, -1)];
     return (
         <>
-            {parents.map(({ label, address }) => (
+            {parents.map(({ label, address }, index) => (
                 <Fragment key={label}>
-                    <BreadcrumbItem className="shrink-0">
+                    <BreadcrumbItem className={cn("shrink-0", index === 0 && ONLY_WHEN_WIDE)}>
                         <BreadcrumbLink
                             href={address}
                             className="rounded-sm pointer-coarse:py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
@@ -43,7 +47,7 @@ function CrumbTrail({ crumbs }: { crumbs: Crumb[] }) {
                             {label}
                         </BreadcrumbLink>
                     </BreadcrumbItem>
-                    <BreadcrumbSeparator />
+                    <BreadcrumbSeparator className={index === 0 ? ONLY_WHEN_WIDE : undefined} />
                 </Fragment>
             ))}
             <BreadcrumbItem className="min-w-0">

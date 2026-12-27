@@ -17,11 +17,14 @@ export function FilesPage({ path }: { path: string }) {
     const factory = useFactory();
     const file = findFile(factory, path);
     return (
-        <div className="flex h-full">
-            <nav aria-label="Files" className="w-64 shrink-0 overflow-y-auto border-r p-2">
+        <div className="flex h-full max-md:flex-col">
+            <nav
+                aria-label="Files"
+                className="shrink-0 overflow-y-auto p-2 max-md:max-h-2/5 max-md:border-b md:w-64 md:border-r"
+            >
                 <NodeList nodes={treeOf(factory.files)} shownPath={path} />
             </nav>
-            <div className="flex min-w-0 flex-1 flex-col bg-card">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
                 <FileHeader path={path} />
                 {/* The key brings a new file up at its first line. */}
                 {file && <FileContent key={path} file={file} />}
