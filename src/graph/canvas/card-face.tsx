@@ -8,6 +8,8 @@ interface CardFaceProps {
     name: string;
     /** A small text about it. */
     note?: string;
+    /** One short word in a frame, at the right end. */
+    mark?: string | false;
     /** Below the name, the note leaves a narrow card its whole width for the name. */
     notePlace?: "beside" | "below";
 }
@@ -18,6 +20,7 @@ export function CardFace({
     iconClass,
     name,
     note,
+    mark,
     notePlace = "beside",
 }: CardFaceProps) {
     const isBelow = notePlace === "below";
@@ -42,6 +45,11 @@ export function CardFace({
                     </span>
                 )}
             </div>
+            {mark && (
+                <span className="shrink-0 rounded-sm border border-edge/60 px-1 text-[11px]/[16px] font-medium text-muted-foreground">
+                    {mark}
+                </span>
+            )}
         </div>
     );
 }

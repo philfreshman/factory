@@ -16,9 +16,10 @@ export function toNodes(
     layout: BlueprintLayout,
     factory: Factory,
     selection: BlueprintSelection,
+    isJevOn: boolean,
 ): BlueprintNode[] {
     return [
-        ...layout.stages.map((placed) => toStageNode(placed, factory, selection)),
+        ...layout.stages.map((placed) => toStageNode(placed, factory, selection, isJevOn)),
         ...layout.integrations.map(toIntegrationsNode),
     ];
 }
@@ -34,22 +35,24 @@ function toStageNode(
     { stage, rect, depth }: PlacedStage,
     factory: Factory,
     selection: BlueprintSelection,
+    isJevOn: boolean,
 ): StageNode | GroupNode {
     const isSelected = selection?.type === "stage" && selection.id === stage.id;
     const common = {
         zIndex: nodeLayer(depth),
-        ...selectableNode(describeStage(stage, factory), isSelected),
+        ...selectableNode(describeStage(stage, factory, isJevOn), isSelected),
     };
     const placed = { id: stage.id, rect };
+    const hasJevMark = isJevOn && stage.jev !== undefined;
     if (stage.kind !== "group") {
         return {
-            ...toFlowNode({ ...placed, type: "stage", data: { stage, isSelected } }),
+            ...toFlowNode({ ...placed, type: "stage", data: { stage, isSelected, hasJevMark } }),
             ...common,
         };
     }
     const nestedStages = nestedStagesText(stage, factory.stages);
     const runner = runnerOf(stage, factory)?.replace(/^\w+:/, "");
-    const data = { stage, isSelected, nestedStages, runner };
+    const data = { stage, isSelected, hasJevMark, nestedStages, runner };
     return { ...toFlowNode({ ...placed, type: "stage-group", data }), ...common };
 }
 

@@ -7,10 +7,15 @@ import { BlueprintCanvas } from "./blueprint-canvas";
 
 afterEach(cleanup);
 
-function show(selection: BlueprintSelection = null) {
+function show(selection: BlueprintSelection = null, isJevOn = false) {
     const onSelect = vi.fn();
     const { container } = render(
-        <BlueprintCanvas factory={fixture} selection={selection} onSelect={onSelect} />,
+        <BlueprintCanvas
+            factory={fixture}
+            selection={selection}
+            isJevOn={isJevOn}
+            onSelect={onSelect}
+        />,
     );
     return { onSelect, container };
 }
@@ -70,8 +75,23 @@ it("says that a group with a worker of its own is run by it", () => {
         entry.id === "delivery" ? { ...entry, worker: "agent:builder" as const } : entry,
     );
     render(
-        <BlueprintCanvas factory={{ ...fixture, stages }} selection={null} onSelect={() => {}} />,
+        <BlueprintCanvas
+            factory={{ ...fixture, stages }}
+            selection={null}
+            isJevOn={false}
+            onSelect={() => {}}
+        />,
     );
     expect(screen.getByText("Run by builder")).toBeDefined();
     expect(screen.queryByText("Run by deliver")).toBeNull();
+});
+
+it("marks the stages with a text about Jev, only while it is on", () => {
+    show();
+    expect(screen.queryByText("Jev")).toBeNull();
+    cleanup();
+    show(null, true);
+    expect(screen.getAllByText("Jev")).toHaveLength(1);
+    expect(stage(/^Stage Build, .*, with Jev$/).textContent).toContain("Jev");
+    expect(stage(/^Stage Check, in Delivery, done by the checker agent$/)).toBeDefined();
 });

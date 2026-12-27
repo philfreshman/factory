@@ -7,12 +7,24 @@ import type { Factory } from "@/types";
 interface FactoryContextValue {
     factory: Factory;
     linkTargets: LinkTargets;
+    isJevOn: boolean;
 }
 
 const FactoryContext = createContext<FactoryContextValue | null>(null);
 
-export function FactoryProvider({ factory, children }: { factory: Factory; children: ReactNode }) {
-    const value = useMemo(() => ({ factory, linkTargets: linkTargetsOf(factory) }), [factory]);
+interface FactoryProviderProps {
+    factory: Factory;
+    /** Whether the texts of the factory say what is different with Jev. */
+    isJevOn: boolean;
+    children: ReactNode;
+}
+
+export function FactoryProvider({ factory, isJevOn, children }: FactoryProviderProps) {
+    const linkTargets = useMemo(() => linkTargetsOf(factory), [factory]);
+    const value = useMemo(
+        () => ({ factory, linkTargets, isJevOn }),
+        [factory, linkTargets, isJevOn],
+    );
     return <FactoryContext value={value}>{children}</FactoryContext>;
 }
 
@@ -30,4 +42,8 @@ export function useFactory(): Factory {
 
 export function useLinkTargets(): LinkTargets {
     return useFactoryContext().linkTargets;
+}
+
+export function useIsJevOn(): boolean {
+    return useFactoryContext().isJevOn;
 }

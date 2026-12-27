@@ -20,13 +20,14 @@ export function nestedStagesText(group: Stage, stages: Stage[]): string {
     return `${count} nested ${count === 1 ? "stage" : "stages"}`;
 }
 
-export function describeStage(stage: Stage, factory: Factory): string {
+export function describeStage(stage: Stage, factory: Factory, isJevOn: boolean): string {
     const group = factory.stages.find(({ id }) => id === stage.parent);
     const parts = [
         `Stage ${stage.name}`,
         group && `in ${group.name}`,
         stage.kind === "group" && nestedStagesText(stage, factory.stages),
         stage.worker && `done by the ${workerText(stage.worker)}`,
+        isJevOn && stage.jev && "with Jev",
     ];
     return parts.filter(Boolean).join(", ");
 }

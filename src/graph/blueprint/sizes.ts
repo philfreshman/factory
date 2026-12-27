@@ -1,4 +1,5 @@
-export const CARD_WIDTH = 280;
+/** The longest name with its worker and the mark of Jev. */
+export const CARD_WIDTH = 312;
 export const CARD_HEIGHT = 44;
 /** Room for an arrow with a label on it. */
 export const ROW_GAP = 44;

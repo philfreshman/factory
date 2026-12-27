@@ -1,6 +1,6 @@
 import { CanvasPage } from "@/app/canvas-page";
 import { CodeView } from "@/app/code-view";
-import { useFactory } from "@/app/factory-context";
+import { useFactory, useIsJevOn } from "@/app/factory-context";
 import { SwitchItem } from "@/app/switch-item";
 import { navigate } from "@/app/use-route";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -19,6 +19,7 @@ interface BlueprintPageProps {
 
 export function BlueprintPage({ view, selection }: BlueprintPageProps) {
     const factory = useFactory();
+    const isJevOn = useIsJevOn();
     return (
         <CanvasPage
             title="Blueprint"
@@ -35,6 +36,7 @@ export function BlueprintPage({ view, selection }: BlueprintPageProps) {
                 <BlueprintCanvas
                     factory={factory}
                     selection={selection}
+                    isJevOn={isJevOn}
                     onSelect={(next) => navigate({ page: "blueprint", view, selection: next })}
                 />
             )}

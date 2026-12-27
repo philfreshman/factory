@@ -10,6 +10,8 @@ import { GraphCanvas } from "./canvas/graph-canvas";
 export interface BlueprintCanvasProps {
     factory: Factory;
     selection: BlueprintSelection;
+    /** Marks the stages where Jev changes something. */
+    isJevOn: boolean;
     onSelect: (selection: BlueprintSelection) => void;
 }
 
@@ -21,9 +23,12 @@ const NODE_TYPES = {
 };
 const EDGE_TYPES = { transition: TransitionEdgeView };
 
-export function BlueprintCanvas({ factory, selection, onSelect }: BlueprintCanvasProps) {
+export function BlueprintCanvas({ factory, selection, isJevOn, onSelect }: BlueprintCanvasProps) {
     const layout = useMemo(() => layoutBlueprint(factory), [factory]);
-    const nodes = useMemo(() => toNodes(layout, factory, selection), [layout, factory, selection]);
+    const nodes = useMemo(
+        () => toNodes(layout, factory, selection, isJevOn),
+        [layout, factory, selection, isJevOn],
+    );
     const edges = useMemo(() => toEdges(layout, factory, selection), [layout, factory, selection]);
 
     return (

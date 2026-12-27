@@ -197,6 +197,35 @@ describe("what is open", () => {
     });
 });
 
+describe("the switch for Jev", () => {
+    const jev = () => screen.getByRole("switch", { name: /^Jev/ });
+
+    it("adds the texts about Jev and takes them away again", () => {
+        open("#/blueprint/stage/build");
+        expect(panel().getByText("Builds it.")).toBeTruthy();
+        fireEvent.click(jev());
+        expect(panel().getByText("Builds it. Jev checks the report.")).toBeTruthy();
+        fireEvent.click(jev());
+        expect(panel().getByText("Builds it.")).toBeTruthy();
+    });
+
+    it("is off at first, and stays as it was left", () => {
+        open("");
+        expect(jev().getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(jev());
+        cleanup();
+        open("");
+        expect(jev().getAttribute("aria-checked")).toBe("true");
+        expect(panel().getByText("A sample factory. Jev looks at everything.")).toBeTruthy();
+    });
+
+    it("says that it doesn't turn Jev on", () => {
+        open("");
+        const explanation = document.getElementById(jev().getAttribute("aria-describedby") ?? "");
+        expect(explanation?.textContent).toContain("doesn't turn it on in a project");
+    });
+});
+
 describe("definitions", () => {
     it("lists the settings worth knowing", () => {
         open("#/agents");

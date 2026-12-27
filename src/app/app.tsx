@@ -1,14 +1,17 @@
+import { useMemo } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import { AppSidebar } from "@/app/app-sidebar";
 import { crumbsOf } from "@/app/crumbs";
 import { FactoryProvider } from "@/app/factory-context";
 import { SidePanelProvider } from "@/app/side-panel-context";
 import { TopBar } from "@/app/top-bar";
+import { useJev } from "@/app/use-jev";
 import { useDocumentTitle, useFocusOnPageChange } from "@/app/use-page-change";
 import { useRememberedOpen } from "@/app/use-remembered-open";
 import { useRoute } from "@/app/use-route";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { withJev } from "@/lib/jev";
 import { addressOf } from "@/lib/routes";
 import type { Route } from "@/lib/routes";
 import { Page } from "@/pages/page";
@@ -25,7 +28,9 @@ const WIDE_ENOUGH_FOR_SIDEBAR = 1152;
 
 const SIDEBAR_KEY = "factory-sidebar";
 
-export function App({ factory }: { factory: Factory }) {
+export function App({ factory: writtenFactory }: { factory: Factory }) {
+    const [isJevOn, setIsJevOn] = useJev();
+    const factory = useMemo(() => withJev(writtenFactory, isJevOn), [writtenFactory, isJevOn]);
     const route = useRoute();
     const crumbs = crumbsOf(factory, route);
     const page = pageKeyOf(route);
@@ -41,7 +46,7 @@ export function App({ factory }: { factory: Factory }) {
         main.current?.focus();
     };
     return (
-        <FactoryProvider factory={factory}>
+        <FactoryProvider factory={factory} isJevOn={isJevOn}>
             <TooltipProvider>
                 <SidebarProvider
                     className="h-svh"
@@ -58,7 +63,7 @@ export function App({ factory }: { factory: Factory }) {
                     </a>
                     <AppSidebar route={route} />
                     <div className="flex min-w-0 flex-1 flex-col">
-                        <TopBar crumbs={crumbs} />
+                        <TopBar crumbs={crumbs} onJevChange={setIsJevOn} />
                         <SidePanelProvider route={route}>
                             <main
                                 key={page}
