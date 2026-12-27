@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/icon-dark.svg">
-    <img src=".github/assets/icon.svg" width="128" height="128" alt="Factory icon">
+    <img src=".github/assets/icon.svg" width="80" height="80" alt="Factory icon">
   </picture>
 </p>
 
