@@ -1,0 +1,355 @@
+// Writes down what happens in a run of the factory: which stage starts for which issue, how it ends, and
+// how the queue looks. Claude Code runs it by itself, so no agent has to remember to report. It adds
+// lines to `~/.claude/factory/runs/<owner>/<repo>/<session>.jsonl`, one file for each run, which the mod
+// `show-progress` reads. It never stops a run: whatever goes wrong here is ignored.
+
+import {
+    appendFileSync,
+    closeSync,
+    mkdirSync,
+    openSync,
+    readdirSync,
+    readFileSync,
+    readSync,
+    realpathSync,
+    statSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DELIVERY, readStages } from "./blueprint.mjs";
+
+/** @typedef {import("./blueprint.mjs").Stage} Stage */
+/** @typedef {import("./progress.mjs").LogLine} LogLine */
+/** @typedef {import("./progress.mjs").QueuedIssue} QueuedIssue */
+
+/**
+ * An issue, or the pull request that takes its place.
+ * @typedef {{ url: string, owner: string, repo: string, number: number }} Issue
+ */
+
+/**
+ * A line for the logbook of an issue's repository.
+ * @typedef {{ issue: Issue | undefined, line: Omit<LogLine, "time"> }} Entry
+ */
+
+/**
+ * What Claude Code hands to a hook, as far as it matters here.
+ * @typedef {object} HookInput
+ * @property {string} session_id
+ * @property {string} transcript_path
+ * @property {string} hook_event_name
+ * @property {string} [cwd]
+ * @property {string} [agent_id]
+ * @property {string} [agent_type]
+ * @property {string} [agent_transcript_path]
+ * @property {string} [last_assistant_message]
+ * @property {string} [tool_name]
+ * @property {Record<string, unknown>} [tool_input]
+ */
+
+/** The coordinator keeps the queue in this file. The skill `deliver` says how it is written. */
+const NOTES_FILE = "factory-run.md";
+const PLUGIN_PREFIX = "factory:";
+const ORCHESTRATOR = "orchestrator";
+
+/** The reports of the other stages may name the pull requests of other issues. */
+const STAGES_WITH_PULL_REQUEST = new Set(["implement", DELIVERY]);
+
+const ISSUE_URL = String.raw`https:\/\/[\w.-]+\/([\w.-]+)\/([\w.-]+)\/(?:issues|pull)\/(\d+)`;
+const ISSUE_LINE = new RegExp(`^Issue: (${ISSUE_URL})`, "m");
+/** The same line inside JSON, where a line break is written as `\n`. */
+const ISSUE_LINE_IN_JSON = new RegExp(String.raw`(?:"|\\n)Issue: (${ISSUE_URL})`);
+const QUEUE_ENTRY = new RegExp(String.raw`^\d+\. \[#\d+ (.*)\]\((${ISSUE_URL})\)(?::\s*(.*))?$`);
+const RUN_STATE = /^State: *(running|ended)\b/m;
+/** A prompt stands at the start of a transcript, which can grow to many megabytes. */
+const TRANSCRIPT_HEAD_BYTES = 1024 * 1024;
+
+/**
+ * The lines that an event adds to the logbook, without their time.
+ * @param {HookInput} input
+ * @param {Stage[]} stages
+ * @returns {Entry | undefined}
+ */
+export function describeEvent(input, stages) {
+    const { hook_event_name: event, tool_name: tool } = input;
+    if (event === "SubagentStop") {
+        return describeEnd(input, textOf(input.last_assistant_message), stages);
+    }
+    // In auto mode a worker hands its report back with this tool, and its last message is another one.
+    if (tool === "SubagentHandback") {
+        return describeEnd(input, textOf(input.tool_input?.message), stages);
+    }
+    if (tool === "Agent" || tool === "Skill") return describeStart(input, stages);
+    if (tool === "SendMessage") return describeReturn(input);
+    if (tool === "Write" || tool === "Edit") return describeQueue(input, stages);
+    return undefined;
+}
+
+/**
+ * @param {HookInput} input
+ * @param {Stage[]} stages
+ * @returns {Entry | undefined}
+ */
+function describeStart(input, stages) {
+    const { subagent_type: agent, prompt, skill, args } = input.tool_input ?? {};
+    const isInner = input.agent_type === PLUGIN_PREFIX + ORCHESTRATOR;
+    const stage = stages.find(
+        (candidate) =>
+            candidate.isInner === isInner &&
+            (isNamed(agent, candidate.worker) || isNamed(skill, candidate.skill)),
+    );
+    if (!stage) return undefined;
+    const issue = findIssue(textOf(prompt ?? args)) ?? issueOfAgent(input, input.agent_id);
+    // Outside of Delivery, a skill looks at several issues at once.
+    if (!issue && (isInner || !stage.skill)) return undefined;
+    return { issue, line: { issue: issue?.number, stage: stage.id, event: "start" } };
+}
+
+/**
+ * Going back to a stage continues its worker with a message.
+ * @param {HookInput} input
+ * @returns {Entry | undefined}
+ */
+function describeReturn(input) {
+    const agent = textOf(input.tool_input?.to);
+    const issue = issueOfAgent(input, agent);
+    if (!issue) return undefined;
+    const last = readLog(logPath(issue, input.session_id)).findLast((line) => line.agent === agent);
+    if (!last?.stage) return undefined;
+    return { issue, line: { issue: issue.number, stage: last.stage, event: "start", agent } };
+}
+
+/**
+ * @param {HookInput} input
+ * @param {string} report
+ * @param {Stage[]} stages
+ * @returns {Entry | undefined}
+ */
+function describeEnd(input, report, stages) {
+    const { agent_id: agent, agent_type: type } = input;
+    const candidates = stages.filter((stage) => isNamed(type, stage.worker));
+    if (candidates.length === 0) return undefined;
+    const issue = issueOfAgent(input, agent);
+    if (!issue) return undefined;
+    // Triage works in two stages, so the one that started last for this issue is meant.
+    const start = readLog(logPath(issue, input.session_id)).findLast(
+        (line) =>
+            line.event === "start" &&
+            line.issue === issue.number &&
+            candidates.some(({ id }) => id === line.stage),
+    );
+    const stage = candidates.find(({ id }) => id === start?.stage);
+    if (!stage) return undefined;
+    const result = findResult(report, stage.results);
+    const pr = STAGES_WITH_PULL_REQUEST.has(stage.id) ? findPullRequest(report, issue) : undefined;
+    return {
+        issue,
+        line: { issue: issue.number, stage: stage.id, event: "end", result, agent, pr },
+    };
+}
+
+/**
+ * @param {HookInput} input
+ * @param {Stage[]} stages
+ * @returns {Entry | undefined}
+ */
+function describeQueue(input, stages) {
+    const file = textOf(input.tool_input?.file_path);
+    if (basename(file) !== NOTES_FILE) return undefined;
+    const path = resolve(input.cwd ?? "", file);
+    const results = stages.find(({ id }) => id === DELIVERY)?.results ?? [];
+    const { isEnded, issues } = readNotes(readFileSync(path, "utf8"), results);
+    const issue = findIssue(`Issue: ${issues[0]?.url}`);
+    return { issue, line: { event: "queue", isEnded, issues } };
+}
+
+/**
+ * @param {string} notes
+ * @param {string[]} results
+ * @returns {{ isEnded: boolean, issues: QueuedIssue[] }}
+ */
+export function readNotes(notes, results) {
+    const issues = notes.split(/\r?\n/).flatMap((line) => {
+        const [, title = "", url, , , number, state = ""] = QUEUE_ENTRY.exec(line.trim()) ?? [];
+        if (!url) return [];
+        return [{ number: Number(number), title, url, result: startingWord(state, results) }];
+    });
+    return { isEnded: RUN_STATE.exec(notes)?.[1] === "ended", issues };
+}
+
+/**
+ * The verdict or the result that a report starts with.
+ * @param {string} report
+ * @param {string[]} words
+ * @returns {string | undefined}
+ */
+export function findResult(report, words) {
+    const [start = "", ...afterLabels] = report.split(/\b(?:verdict|result)\b/i);
+    for (const text of [...afterLabels, start]) {
+        const word = startingWord(text, words);
+        if (word) return word;
+    }
+    return undefined;
+}
+
+/**
+ * @param {string} text
+ * @param {string[]} words
+ * @returns {string | undefined}
+ */
+function startingWord(text, words) {
+    const plain = text.replace(/^[\W_]+/, "").toLowerCase();
+    return words.find((word) => plain.startsWith(word) && !/^\w/.test(plain.slice(word.length)));
+}
+
+/**
+ * @param {string} report
+ * @param {Issue} issue
+ * @returns {string | undefined}
+ */
+function findPullRequest(report, { url, owner, repo }) {
+    const start = `${new URL(url).origin}/${owner}/${repo}/pull/`;
+    const [, rest] = report.split(start, 2);
+    const number = /^\d+/.exec(rest ?? "")?.[0];
+    return number && start + number;
+}
+
+/**
+ * @param {string} text
+ * @param {RegExp} [pattern]
+ * @returns {Issue | undefined}
+ */
+export function findIssue(text, pattern = ISSUE_LINE) {
+    const [, url, owner, repo, number] = pattern.exec(text) ?? [];
+    if (!url || !owner || !repo) return undefined;
+    // They become names of folders, and must not lead out of the one with the runs.
+    if ([owner, repo].some((name) => /^\.+$/.test(name))) return undefined;
+    return { url, owner, repo, number: Number(number) };
+}
+
+/**
+ * The issue in the prompt that a subagent of this session was started with.
+ * @param {HookInput} input
+ * @param {string | undefined} agent
+ * @returns {Issue | undefined}
+ */
+function issueOfAgent(input, agent) {
+    if (!agent || !/^[\w-]+$/.test(agent)) return undefined;
+    const path =
+        (agent === input.agent_id && input.agent_transcript_path) ||
+        join(input.transcript_path.replace(/\.jsonl$/, ""), "subagents", `agent-${agent}.jsonl`);
+    return findIssue(readHead(path), ISSUE_LINE_IN_JSON);
+}
+
+/**
+ * @param {string} path
+ * @returns {string} Empty if there is no such file.
+ */
+function readHead(path) {
+    let file;
+    try {
+        file = openSync(path, "r");
+        const buffer = Buffer.alloc(TRANSCRIPT_HEAD_BYTES);
+        return buffer.toString("utf8", 0, readSync(file, buffer));
+    } catch {
+        return "";
+    } finally {
+        if (file !== undefined) closeSync(file);
+    }
+}
+
+/**
+ * @param {unknown} name
+ * @param {string | undefined} worker
+ */
+function isNamed(name, worker) {
+    return worker !== undefined && name === PLUGIN_PREFIX + worker;
+}
+
+/** @param {unknown} value */
+function textOf(value) {
+    return typeof value === "string" ? value : "";
+}
+
+function runsFolder() {
+    return join(homedir(), ".claude", "factory", "runs");
+}
+
+/**
+ * @param {Issue} issue
+ * @param {string} session
+ */
+function logPath({ owner, repo }, session) {
+    return join(runsFolder(), owner, repo, `${session}.jsonl`);
+}
+
+/**
+ * The file that this session wrote to last, for an event that names no issue.
+ * @param {string} session
+ * @returns {string | undefined}
+ */
+function findLog(session) {
+    const name = `${session}.jsonl`;
+    return readdirSync(runsFolder(), { recursive: true, encoding: "utf8" })
+        .filter((path) => basename(path) === name)
+        .map((path) => join(runsFolder(), path))
+        .toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+}
+
+/**
+ * @param {string} path
+ * @returns {LogLine[]}
+ */
+function readLog(path) {
+    try {
+        return readFileSync(path, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line));
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * The local time with its distance to UTC, such as `2026-12-27T19:09:05+01:00`.
+ * @param {Date} date
+ */
+export function formatTime(date) {
+    const minutes = -date.getTimezoneOffset();
+    const local = new Date(date.getTime() + minutes * 60_000).toISOString().slice(0, 19);
+    const [hours, rest] = [Math.trunc(Math.abs(minutes) / 60), Math.abs(minutes) % 60];
+    const offset = [hours, rest].map((part) => String(part).padStart(2, "0")).join(":");
+    return `${local}${minutes < 0 ? "-" : "+"}${offset}`;
+}
+
+/** @param {HookInput} input */
+function record(input) {
+    const blueprint = new URL("../factory.yaml", import.meta.url);
+    const entry = describeEvent(input, readStages(readFileSync(blueprint, "utf8")));
+    if (!entry) return;
+    const path = entry.issue ? logPath(entry.issue, input.session_id) : findLog(input.session_id);
+    if (!path) return;
+    mkdirSync(dirname(path), { recursive: true });
+    const line = { time: formatTime(new Date()), ...entry.line };
+    // One short write at the end of the file, so that lines of two hooks never mix.
+    appendFileSync(path, `${JSON.stringify(line)}\n`);
+}
+
+/** Whether Node.js was started with this file, also through a linked folder, and not by a test. */
+function isStartedDirectly() {
+    const script = process.argv[1];
+    return (
+        script !== undefined &&
+        realpathSync(script) === realpathSync(fileURLToPath(import.meta.url))
+    );
+}
+
+if (isStartedDirectly()) {
+    try {
+        record(JSON.parse(readFileSync(0, "utf8")));
+    } catch {
+        // The logbook is only for looking at. The run matters more.
+    }
+}

@@ -10,6 +10,43 @@
                         "timeout": 10
                     }
                 ]
+            },
+            {
+                "matcher": "Agent|Skill|SendMessage|SubagentHandback",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/record-progress.mjs\"",
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "PostToolUse": [
+            {
+                "matcher": "Write|Edit",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/record-progress.mjs\"",
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "SubagentStop": [
+            {
+                "matcher": "^factory:",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/record-progress.mjs\"",
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
             }
         ]
     }
