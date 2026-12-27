@@ -1,8 +1,11 @@
 // Asks the human before a command that only they decide on: releasing, starting a workflow, and
-// deleting a repository, changing its settings or going around them. It catches mistakes, and a command can be written so
-// that it slips through, so protect the branches on GitHub as well.
+// deleting a repository, changing its settings or going around them. It catches mistakes, and a
+// command can be written so that it slips through, so protect the branches on GitHub as well. If Jev
+// is turned on, it takes a second look at commands that these rules let through.
 
 import { fileURLToPath } from "node:url";
+import { answer, readInput } from "./io.mjs";
+import { askJev, jevMode, logAnswer } from "./jev.mjs";
 
 const GH_OPTIONS_WITH_VALUE = new Set(["-R", "--repo", "--hostname"]);
 
@@ -143,19 +146,63 @@ function reasonForShell(program, args) {
     return script && reasonToAsk(script);
 }
 
-async function main() {
-    let input = "";
-    for await (const chunk of process.stdin) input += chunk;
-    const reason = reasonToAsk(JSON.parse(input).tool_input?.command ?? "");
-    if (!reason) return;
-    const answer = {
-        hookSpecificOutput: {
-            hookEventName: "PreToolUse",
-            permissionDecision: "ask",
-            permissionDecisionReason: `${reason} A human decides on this (.claude/rules/factory/human-gates.md).`,
+/** The whole run waits at a prompt, so Jev has to be sure. A first guess, to be tuned with the log. */
+const ASK_FROM = 0.9;
+/** Most commands have none of these words, so they stay on this computer and cost no time. */
+const LIVE_HINT =
+    /deploy|release|publish|\b(?:curl|kubectl|helm|terraform|pulumi|wrangler|vercel|netlify|heroku|flyctl|firebase|gcloud|aws)\b/i;
+
+/**
+ * What Jev gets to see of a command, or undefined if nothing in it hints at something going live.
+ * @param {string} command
+ */
+export function textForSecondLook(command) {
+    const text = command.replaceAll(HEREDOC, "$3");
+    return LIVE_HINT.test(text) ? text : undefined;
+}
+
+/**
+ * Asks Jev about a command that the fixed rules let through. It can only add a question to the human.
+ * @param {string} command
+ * @param {import("./io.mjs").HookInput} input
+ * @returns {Promise<string | undefined>}
+ */
+async function secondLook(command, input) {
+    const mode = jevMode();
+    const text = mode === "off" ? undefined : textForSecondLook(command);
+    if (!text) return undefined;
+    const probabilities = await askJev(text, {
+        live: {
+            instructions:
+                "Does running this command publish, release or deploy something, or change a live system?",
+            criteria: {
+                true: "It publishes a package or a release, deploys, or changes something that runs in production.",
+                false: "It only reads, searches, builds or tests, or changes files on this computer.",
+            },
         },
-    };
-    process.stdout.write(JSON.stringify(answer));
+    });
+    const probability = probabilities?.live ?? 0;
+    const isLive = probability >= ASK_FROM;
+    logAnswer({
+        check: "command",
+        input,
+        probabilities,
+        action: isLive ? "ask the human" : "let through",
+    });
+    return mode === "on" && isLive
+        ? `Jev thinks that it releases, deploys or changes a live system (probability ${probability.toFixed(2)}).`
+        : undefined;
+}
+
+async function main() {
+    const input = await readInput();
+    const command = input.tool_input?.command ?? "";
+    const reason = reasonToAsk(command) ?? (await secondLook(command, input));
+    if (!reason) return;
+    answer("PreToolUse", {
+        permissionDecision: "ask",
+        permissionDecisionReason: `${reason} A human decides on this (.claude/rules/factory/human-gates.md).`,
+    });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

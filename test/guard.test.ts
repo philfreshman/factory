@@ -1,7 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { reasonToAsk, splitCommands } from "../plugin/hooks/guard.mjs";
+import { reasonToAsk, splitCommands, textForSecondLook } from "../plugin/hooks/guard.mjs";
+import {
+    createDataFolder,
+    jevEnvironment,
+    readLog,
+    runHook,
+    startJev,
+    startServer,
+} from "./run-hook";
 
 const GUARD = fileURLToPath(new URL("../plugin/hooks/guard.mjs", import.meta.url));
 
@@ -88,5 +96,62 @@ describe("as a hook", () => {
 
     test("says nothing about other commands", () => {
         expect(run("ls")).toBe("");
+    });
+});
+
+describe("the second look of Jev", () => {
+    const bash = (command: string) => ({ tool_name: "Bash", tool_input: { command } });
+
+    test.each([
+        "npm run deploy:prod",
+        "bash release.sh",
+        "curl -X POST https://a.example",
+        "npm publish",
+    ])("is for `%s`", (command) => {
+        expect(textForSecondLook(command)).toBe(command);
+    });
+
+    test.each([
+        "bun run check",
+        "git push origin feat/pause",
+        "ls curls",
+        "git commit -F - <<'EOF'\ndocs: release\nEOF",
+    ])("isn't for `%s`", (command) => {
+        expect(textForSecondLook(command)).toBeUndefined();
+    });
+
+    test.each([
+        [0.95, "ask"],
+        [0.85, undefined],
+    ])("with the probability %d the decision is %s", async (probability, decision) => {
+        const jev = await startJev(() => probability);
+        const environment = jevEnvironment(jev.address, await createDataFolder());
+        const answer = await runHook("guard", bash("npm run deploy"), environment);
+        expect(answer?.permissionDecision).toBe(decision);
+    });
+
+    test("only writes down what it would have done in the mode `log`", async () => {
+        const jev = await startJev(() => 0.95);
+        const folder = await createDataFolder();
+        const environment = jevEnvironment(jev.address, folder, "log");
+        expect(await runHook("guard", bash("npm run deploy"), environment)).toBeUndefined();
+        const log = await readLog(folder);
+        expect(log).toMatchObject([{ check: "command", agent: "main", action: "ask the human" }]);
+        expect(JSON.stringify(log)).not.toContain("npm run deploy");
+    });
+
+    test("isn't needed if a fixed rule fits or no word hints at a deploy", async () => {
+        const jev = await startJev(() => 0);
+        const environment = jevEnvironment(jev.address, await createDataFolder());
+        const answer = await runHook("guard", bash("gh release create v1"), environment);
+        expect(answer?.permissionDecision).toBe("ask");
+        await runHook("guard", bash("bun run check"), environment);
+        expect(jev.requests).toEqual([]);
+    });
+
+    test("lets the command through if Jev doesn't answer", async () => {
+        const address = await startServer((_request, response) => response.writeHead(429).end());
+        const environment = jevEnvironment(address, await createDataFolder());
+        expect(await runHook("guard", bash("npm run deploy"), environment)).toBeUndefined();
     });
 });
