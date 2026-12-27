@@ -3,8 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { fileURLToPath } from "node:url";
-import { answer, readInput } from "./io.mjs";
+import { answer, isStartedDirectly, readInput } from "./io.mjs";
 import { askJev, jevMode, logAnswer } from "./jev.mjs";
 
 /** Its format is in `skills/refine/watch-list.md`. */
@@ -97,4 +96,4 @@ async function main() {
     });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (isStartedDirectly(import.meta.url)) await main();

@@ -1,8 +1,7 @@
 // Tells `/factory:init` whether there is a token for Jev and whether it works, because a skill can't see
 // that. It never repeats the token.
 
-import { fileURLToPath } from "node:url";
-import { answer, readInput } from "./io.mjs";
+import { answer, isStartedDirectly, readInput } from "./io.mjs";
 import { checkToken, logPath } from "./jev.mjs";
 
 const COMMAND = "factory:init";
@@ -28,4 +27,4 @@ async function main() {
     });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (isStartedDirectly(import.meta.url)) await main();

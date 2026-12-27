@@ -3,8 +3,7 @@
 // command can be written so that it slips through, so protect the branches on GitHub as well. If Jev
 // is turned on, it takes a second look at commands that these rules let through.
 
-import { fileURLToPath } from "node:url";
-import { answer, readInput } from "./io.mjs";
+import { answer, isStartedDirectly, readInput } from "./io.mjs";
 import { askJev, jevMode, logAnswer } from "./jev.mjs";
 
 const GH_OPTIONS_WITH_VALUE = new Set(["-R", "--repo", "--hostname"]);
@@ -205,4 +204,4 @@ async function main() {
     });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (isStartedDirectly(import.meta.url)) await main();

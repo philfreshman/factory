@@ -4,8 +4,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { answer, readInput } from "./io.mjs";
+import { answer, isStartedDirectly, readInput } from "./io.mjs";
 import { askJev, jevMode, logAnswer } from "./jev.mjs";
 
 /** A report goes back if the probability of yes is below this. A first guess, to be tuned with the log. */
@@ -192,4 +191,4 @@ async function main() {
     }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (isStartedDirectly(import.meta.url)) await main();
