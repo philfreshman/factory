@@ -107,6 +107,11 @@ describe("the second look of Jev", () => {
         "bash release.sh",
         "curl -X POST https://a.example",
         "npm publish",
+        "docker push a/b",
+        "git push origin v1.2.3",
+        "git push --tags",
+        "bash <<'EOF'\nkubectl apply -f x\nEOF",
+        "cd app && ssh prod <<EOF\n./deploy.sh\nEOF",
     ])("is for `%s`", (command) => {
         expect(textForSecondLook(command)).toBe(command);
     });

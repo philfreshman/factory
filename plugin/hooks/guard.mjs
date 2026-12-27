@@ -149,14 +149,25 @@ function reasonForShell(program, args) {
 const ASK_FROM = 0.9;
 /** Most commands have none of these words, so they stay on this computer and cost no time. */
 const LIVE_HINT =
-    /deploy|release|publish|\b(?:curl|kubectl|helm|terraform|pulumi|wrangler|vercel|netlify|heroku|flyctl|firebase|gcloud|aws)\b/i;
+    /deploy|release|publish|\bdocker (?:\w+ )?push\b|\bgit push\b[^\n;&|]*(?:--tags|--follow-tags|refs\/tags\/| tag | v?\d+\.\d)|\b(?:curl|kubectl|helm|terraform|pulumi|wrangler|vercel|netlify|heroku|flyctl|firebase|gcloud|aws)\b/i;
+
+/**
+ * Whether the heredoc after this text holds commands, as in `bash <<EOF` or `ssh host <<EOF`.
+ * @param {string} before
+ */
+function isReadByShell(before) {
+    const [program = ""] = fromProgram(splitCommands(before).at(-1) ?? []);
+    return program === "ssh" || SHELLS.has(program);
+}
 
 /**
  * What Jev gets to see of a command, or undefined if nothing in it hints at something going live.
  * @param {string} command
  */
 export function textForSecondLook(command) {
-    const text = command.replaceAll(HEREDOC, "$3");
+    const text = command.replaceAll(HEREDOC, (heredoc, _quote, _end, restOfLine, start) =>
+        isReadByShell(command.slice(0, start)) ? heredoc : restOfLine,
+    );
     return LIVE_HINT.test(text) ? text : undefined;
 }
 
