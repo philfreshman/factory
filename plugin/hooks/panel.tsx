@@ -1,12 +1,17 @@
 // Draws the panel of the mod `show-progress`: what needs the human first, then the current issue with
-// its stages, then what comes next and what is done.
+// its stages, then what comes next and what is done. The stages are a graph where one can be drawn, and
+// a bar and a list elsewhere.
 
 import type { Elements } from "claude-code";
-import type { IssueStatus, IssueView, Step, Summary, View } from "../types/index.d.ts";
+import type { Graph, IssueStatus, IssueView, Step, Summary, View } from "../types/index.d.ts";
+import { GRAPH_LAYOUT } from "./graph-layout.mjs";
+import { drawGraph } from "./graph.mjs";
 
 /** What the panel needs from the mod to draw and to react. */
 export interface PanelContext {
     ui: Pick<Elements["desktop"], "Box" | "Button" | "Link" | "Text">;
+    /** Missing where the graph can't be drawn, or not in the colors of the theme. */
+    Svg?: Elements["desktop"]["Svg"];
     /** The terminal draws whole lines only, the others also parts of one. */
     isTerminal: boolean;
     unfolded: number[];
@@ -31,17 +36,28 @@ const STEP_LOOKS = {
     ahead: { symbol: "○", color: TRACK_COLOR, words: "not reached" },
 } as const;
 
+/** The blueprint without a run, in which no stage was reached. */
+const EMPTY_GRAPH: Graph = { steps: [], taken: {} };
+
 const BAR_HEIGHT = 0.3;
 const TERMINAL_BAR_HEIGHT = 1;
 const NAME_HEIGHT = 1;
 
 export function drawPanel(view: View | null, context: PanelContext) {
     const { Box, Text } = context.ui;
-    if (!view || view.issues.length === 0) return <Text dimColor>No run in this session.</Text>;
+    if (!view || view.issues.length === 0) {
+        return (
+            <Box flexDirection="column" gap="lg">
+                <Text dimColor>No run in this session.</Text>
+                {drawStages(EMPTY_GRAPH, context)}
+            </Box>
+        );
+    }
     return (
         <Box flexDirection="column" gap="lg">
             {drawSummary(view.summary, context)}
             {view.outerStage && <Text weight="semibold">{view.outerStage}</Text>}
+            {view.graph && drawStages(view.graph, context)}
             {SECTIONS.map(({ title, statuses, draw }) => {
                 const issues = view.issues.filter(({ status }) => statuses.includes(status));
                 if (issues.length === 0) return null;
@@ -91,9 +107,8 @@ function drawTask(issue: IssueView, context: PanelContext) {
 
 function drawCurrent(issue: IssueView, context: PanelContext) {
     const { Box, Text } = context.ui;
-    const { status, headline, detail, time, steps } = issue;
+    const { status, headline, detail, time } = issue;
     const color = status === "paused" ? "warning" : "suggestion";
-    const finished = steps.filter(({ state }) => state === "finished");
     return drawCard(
         issue,
         context,
@@ -112,13 +127,37 @@ function drawCurrent(issue: IssueView, context: PanelContext) {
                 </Box>
                 {time && <Text tabular>{time}</Text>}
             </Box>
-            {steps.length > 0 && drawStageBar(issue, context)}
+            {(issue.graph && drawStages(issue.graph, context, issue.number)) ??
+                drawStageSummary(issue, context)}
+        </Box>,
+    );
+}
+
+/** The graph, or null where it can't be drawn. */
+function drawStages(graph: Graph, { ui: { Box }, Svg }: PanelContext, issue?: number) {
+    if (!Svg) return null;
+    const { source, alt } = drawGraph(GRAPH_LAYOUT, graph, issue);
+    return (
+        <Box flexDirection="column" alignItems="center">
+            <Svg source={source} alt={alt} />
+        </Box>
+    );
+}
+
+/** The bar of stages, and how long the finished ones took. */
+function drawStageSummary(issue: IssueView, context: PanelContext) {
+    if (issue.steps.length === 0) return null;
+    const { Box, Text } = context.ui;
+    const finished = issue.steps.filter(({ state }) => state === "finished");
+    return (
+        <Box flexDirection="column" gap="xs">
+            {drawStageBar(issue, context)}
             {finished.length > 0 && (
                 <Text size="footnote" dimColor>
                     {finished.map(({ name, time: spent }) => `✓ ${name} ${spent}`).join(" · ")}
                 </Text>
             )}
-        </Box>,
+        </Box>
     );
 }
 
@@ -210,9 +249,10 @@ function drawToggle(issue: IssueView, context: PanelContext, mark?: JSX.Element)
     );
 }
 
-function drawUnfolded({ number, steps }: IssueView, context: PanelContext) {
+function drawUnfolded({ number, steps, graph }: IssueView, context: PanelContext) {
     if (!context.unfolded.includes(number)) return null;
     const { Box, Text } = context.ui;
+    if (context.Svg && graph) return drawStages(graph, context, number);
     return (
         <Box flexDirection="column" paddingLeft="md">
             {steps.map((step) => {

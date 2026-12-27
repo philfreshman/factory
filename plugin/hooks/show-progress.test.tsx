@@ -139,16 +139,54 @@ for (const surface of ["desktop", "terminal"] as const) {
         session.agents = [];
         await clock.advance(MINUTE);
         expect((await panel.find({ type: "Text", text: "Paused" }))?.text).toBe("Paused");
+        const svg = await panel.find({ type: "Svg" });
+        expect(svg !== undefined).toBe(surface === "desktop");
         await panel.unmount();
     });
 }
 
-test("an issue that is done unfolds its stages", async ($, on) => {
+test("the graph follows the logbook", async ($, on) => {
+    const { session, clock } = mockSession(on, START_LINES);
+    await $.session.start(DESKTOP);
+    await clock.advance(POLL);
+    const panel = await $.ui.mount({ ...PANEL, surface: "desktop" });
+    const readAlt = async () => (await panel.find({ type: "Svg" }))?.props.alt;
+    expect(await readAlt()).toContain(
+        "Stages of #64. running: Delivery (1 min). not reached: Plan",
+    );
+
+    session.log += IMPLEMENT_LINE;
+    await clock.advance(POLL);
+    expect(await readAlt()).toContain("running: Delivery (1 min), Implement (<1 min)");
+    expect(await readAlt()).toContain("skipped: Plan");
+    await panel.unmount();
+});
+
+test("an issue that is done unfolds its graph", async ($, on) => {
     const end = line(9, { event: "end", issue: 64, stage: "delivery", result: "merged" });
     const { clock } = mockSession(on, START_LINES + IMPLEMENT_LINE + end);
     await $.session.start(DESKTOP);
     await clock.advance(POLL);
     const panel = await $.ui.mount({ ...PANEL, surface: "desktop" });
+    const readAlts = async () =>
+        (await panel.findAll({ type: "Svg" })).map(({ props }) => String(props.alt));
+    const ofIssue = (alt: string) => alt.startsWith("Stages of #64");
+    expect((await readAlts()).some(ofIssue)).toBe(false);
+
+    await panel.press({ key: "toggle-64" });
+    expect((await readAlts()).find(ofIssue)).toContain("Implement (8 min)");
+
+    await panel.press({ key: "toggle-64" });
+    expect((await readAlts()).some(ofIssue)).toBe(false);
+    await panel.unmount();
+});
+
+test("an issue that is done unfolds a list in the terminal", async ($, on) => {
+    const end = line(9, { event: "end", issue: 64, stage: "delivery", result: "merged" });
+    const { clock } = mockSession(on, START_LINES + IMPLEMENT_LINE + end);
+    await $.session.start(DESKTOP);
+    await clock.advance(POLL);
+    const panel = await $.ui.mount({ ...PANEL, surface: "terminal" });
     expect((await panel.find({ type: "Text", text: "1 of 2 done" }))?.text).toBe("1 of 2 done");
     expect(await panel.find({ type: "Text", text: "Plan" })).toBeUndefined();
 
@@ -175,5 +213,6 @@ test("the command opens the panel, also without a run", async ($, on) => {
     expect(session.openedPanels).toEqual(["factory-progress"]);
     const panel = await $.ui.mount({ ...PANEL, surface: "desktop" });
     expect((await panel.find({ type: "Text" }))?.text).toBe("No run in this session.");
+    expect((await panel.find({ type: "Svg" }))?.props.alt).toBe("Stages of the run");
     await panel.unmount();
 });

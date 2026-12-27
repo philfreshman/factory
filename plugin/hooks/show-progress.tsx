@@ -90,6 +90,8 @@ export const register: Register = (on) => {
     on("ui.render", { component: "Pane", requestId: PANEL }, async ($, e) => {
         return drawPanel(await read($, view), {
             ui: $.ui.resolve(e),
+            // The others don't say which colors their theme has.
+            Svg: e.surface === "desktop" ? $.ui.resolve(e).Svg : undefined,
             isTerminal: e.surface === "terminal",
             unfolded: await read($, unfolded),
             toggle: (issue) =>
