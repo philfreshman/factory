@@ -52,7 +52,7 @@ export function CanvasPage({
                 id={PANEL_ID}
                 aria-label={panelLabel}
                 hidden={!isOpen}
-                className="m-3 flex w-80 shrink-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm [[hidden]]:hidden"
+                className="m-3 flex w-80 shrink-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm lg:w-107 [[hidden]]:hidden"
             >
                 {panel}
             </aside>
