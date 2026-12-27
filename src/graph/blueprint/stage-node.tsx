@@ -27,13 +27,13 @@ export function StageNodeView({ data: { stage, isSelected } }: NodeProps<StageNo
 export function GroupNodeView({ data }: NodeProps<GroupNode>) {
     const { stage, isSelected, nestedStages, foreman } = data;
     return (
-        <CardFrame isSelected={isSelected} className="justify-between">
+        <CardFrame isSelected={isSelected} className="justify-between bg-node">
             <div className="grid items-center" style={{ height: GROUP_HEADER_HEIGHT }}>
                 <CardFace icon={STAGE_ICONS.group} name={stage.name} note={nestedStages} />
             </div>
             {foreman && (
                 <p
-                    className="flex items-center px-3 text-[11px] text-foreground/70"
+                    className="flex items-center px-3 text-[11px] text-muted-foreground"
                     style={{ height: GROUP_FOOTER_HEIGHT }}
                 >
                     <span className="truncate">Orchestrated by {foreman}</span>

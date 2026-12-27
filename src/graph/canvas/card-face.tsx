@@ -20,7 +20,7 @@ export function CardFace({ icon: Icon, iconClass, name, note }: CardFaceProps) {
             </span>
             {note && (
                 <span
-                    className="ml-auto min-w-0 shrink-3 truncate pl-1 text-[11px] text-foreground/70"
+                    className="ml-auto min-w-0 shrink-3 truncate pl-1 text-[11px] text-muted-foreground"
                     title={note}
                 >
                     {note}
@@ -63,8 +63,8 @@ export function CardFrame({ isSelected, className, children }: CardFrameProps) {
     return (
         <div
             className={cn(
-                "flex size-full flex-col rounded-lg border bg-node text-foreground",
-                isSelected ? "border-selected bg-card ring-1 ring-selected" : "border-edge/60",
+                "flex size-full flex-col rounded-lg border bg-card text-foreground",
+                isSelected ? "border-selected ring-4 ring-accent" : "border-edge/60",
                 className,
             )}
         >

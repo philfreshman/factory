@@ -21,7 +21,7 @@ export function FilesPage({ path }: { path: string }) {
             <nav aria-label="Files" className="w-60 shrink-0 overflow-y-auto border-r p-2">
                 <NodeList nodes={treeOf(factory.files)} shownPath={path} />
             </nav>
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 flex-1 flex-col bg-card">
                 <FileHeader path={path} />
                 {/* The key brings a new file up at its first line. */}
                 {file && <FileContent key={path} file={file} />}

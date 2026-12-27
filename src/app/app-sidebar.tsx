@@ -104,6 +104,7 @@ function SidebarEntry({ entry, isActive }: { entry: Entry; isActive: boolean }) 
             <SidebarMenuButton
                 isActive={isActive}
                 tooltip={label}
+                className="data-active:bg-accent data-active:text-accent-foreground"
                 render={
                     <a
                         href={addressOf(route)}
@@ -115,7 +116,11 @@ function SidebarEntry({ entry, isActive }: { entry: Entry; isActive: boolean }) 
                     </a>
                 }
             />
-            {count !== undefined && <SidebarMenuBadge>{count}</SidebarMenuBadge>}
+            {count !== undefined && (
+                <SidebarMenuBadge className="peer-data-active/menu-button:text-accent-foreground">
+                    {count}
+                </SidebarMenuBadge>
+            )}
         </SidebarMenuItem>
     );
 }

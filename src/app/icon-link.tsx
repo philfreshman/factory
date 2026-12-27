@@ -10,7 +10,10 @@ interface IconLinkProps {
     children: ReactNode;
 }
 
-/** A link that takes a whole row, for lists of stages, definitions and files. */
+/**
+ * A link that takes a whole row, for lists of stages, definitions and files. The current one has an
+ * outline as well, because the orange alone hardly differs from the gray or white behind it.
+ */
 export function IconLink({
     address,
     icon: Icon,
@@ -22,11 +25,11 @@ export function IconLink({
         <ButtonLink
             href={address}
             aria-current={isCurrent ? "page" : undefined}
-            variant={isCurrent ? "secondary" : "ghost"}
+            variant="ghost"
             size="sm"
-            className="w-full min-w-0 justify-start"
+            className="w-full min-w-0 justify-start focus-visible:ring-ring aria-[current=page]:border-selected aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
         >
-            <Icon data-icon="inline-start" className={iconClassName} />
+            <Icon data-icon="inline-start" className={isCurrent ? undefined : iconClassName} />
             <span className="truncate">{children}</span>
         </ButtonLink>
     );

@@ -47,7 +47,7 @@ function DefinitionCard({ definition }: { definition: Definition }) {
     const description = tellingDescription(definition);
     const highlights = highlightsOf(definition);
     return (
-        <Card className="relative w-full hover:bg-muted/50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-foreground">
+        <Card className="relative w-full hover:ring-2 hover:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-foreground">
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                     <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />

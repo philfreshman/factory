@@ -41,5 +41,5 @@ export function DefinitionNodeView({ data }: NodeProps<DefinitionNode>) {
 }
 
 export function HeadingNodeView({ data }: NodeProps<HeadingNode>) {
-    return <h2 className="text-xs font-medium text-foreground/70">{data.text}</h2>;
+    return <h2 className="text-xs font-medium text-muted-foreground">{data.text}</h2>;
 }

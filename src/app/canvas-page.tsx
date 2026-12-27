@@ -39,7 +39,7 @@ export function CanvasPage({
             <Button
                 variant="outline"
                 size="icon-sm"
-                className="absolute top-6 right-6 z-10"
+                className="absolute top-6 right-6 z-10 bg-card"
                 aria-label={isOpen ? "Hide the panel" : "Show the panel"}
                 aria-expanded={isOpen}
                 aria-controls={PANEL_ID}

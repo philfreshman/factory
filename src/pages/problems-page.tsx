@@ -19,7 +19,7 @@ export function ProblemsPage() {
                 </p>
             </div>
             {problems.length > 0 && (
-                <ul className="max-w-3xl divide-y rounded-lg border">
+                <ul className="max-w-3xl divide-y rounded-lg border bg-card">
                     {problems.map((problem) => (
                         <li
                             key={`${problem.path} ${problem.message}`}

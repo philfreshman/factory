@@ -1,7 +1,8 @@
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { SwitchItem } from "@/app/switch-item";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { applyTheme, readTheme, rememberTheme, THEME_KEY, watchSystemTheme } from "@/lib/theme";
 import type { Theme } from "@/lib/theme";
 
@@ -27,9 +28,9 @@ export function ThemeSwitch() {
             }}
         >
             {CHOICES.map(({ theme: value, label, icon: Icon }) => (
-                <ToggleGroupItem key={value} value={value} aria-label={label} title={label}>
+                <SwitchItem key={value} value={value} aria-label={label} title={label}>
                     <Icon />
-                </ToggleGroupItem>
+                </SwitchItem>
             ))}
         </ToggleGroup>
     );

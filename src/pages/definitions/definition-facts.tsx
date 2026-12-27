@@ -61,7 +61,9 @@ function SettingValue({ value }: { value: ShownSetting["value"] }) {
         <ul className="flex flex-wrap gap-1">
             {value.map((item) => (
                 <li key={item}>
-                    <Badge variant="secondary">{item}</Badge>
+                    <Badge variant="secondary" className="bg-card">
+                        {item}
+                    </Badge>
                 </li>
             ))}
         </ul>

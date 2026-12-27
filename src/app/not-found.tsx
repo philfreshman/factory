@@ -23,7 +23,7 @@ export function NotFound({ what }: { what: string }) {
                 </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-                <ButtonLink href={addressOf(HOME)} variant="outline">
+                <ButtonLink href={addressOf(HOME)} variant="outline" className="bg-card">
                     Go to the blueprint
                 </ButtonLink>
             </EmptyContent>
