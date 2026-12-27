@@ -1,3 +1,5 @@
+import { forget, readStored, store } from "@/lib/storage";
+
 export type Theme = "system" | "light" | "dark";
 
 /** `index.html` reads the same key before the first paint. */
@@ -6,28 +8,15 @@ export const THEME_KEY = "factory-theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 export function readTheme(): Theme {
-    const stored = storedTheme();
+    const stored = readStored(THEME_KEY);
     return stored === "light" || stored === "dark" ? stored : "system";
 }
 
-function storedTheme(): string | null {
-    try {
-        return localStorage.getItem(THEME_KEY);
-    } catch {
-        // The browser blocks storage for this site.
-        return null;
-    }
-}
-
 export function rememberTheme(theme: Theme): void {
-    try {
-        if (theme === "system") {
-            localStorage.removeItem(THEME_KEY);
-        } else {
-            localStorage.setItem(THEME_KEY, theme);
-        }
-    } catch {
-        // Without storage the choice still holds until the page is reloaded.
+    if (theme === "system") {
+        forget(THEME_KEY);
+    } else {
+        store(THEME_KEY, theme);
     }
 }
 

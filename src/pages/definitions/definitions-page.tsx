@@ -15,13 +15,13 @@ export function DefinitionsPage({ kind }: { kind: DefinitionKind }) {
     const { many, about } = KINDS[kind];
     const definitions = definitionsOfKind(factory, kind);
     return (
-        <div className="flex flex-col gap-6 p-6">
-            <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-6 p-5 sm:p-7">
+            <div className="flex flex-col gap-2">
                 <PageTitle>{many}</PageTitle>
                 <p className="text-sm text-muted-foreground">{about}</p>
             </div>
             {definitions.length > 0 ? (
-                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3">
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
                     {definitions.map((definition) => (
                         <li key={definition.id} className="flex">
                             <DefinitionCard definition={definition} />
@@ -47,10 +47,10 @@ function DefinitionCard({ definition }: { definition: Definition }) {
     const description = tellingDescription(definition);
     const highlights = highlightsOf(definition);
     return (
-        <Card className="relative w-full hover:bg-muted/50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-foreground">
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                    <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <Card className="relative w-full [--card-spacing:--spacing(5)] hover:ring-2 hover:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-foreground">
+            <CardHeader className="gap-2">
+                <CardTitle className="flex items-center gap-2.5 font-semibold">
+                    <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                     <h2 className="min-w-0 truncate">
                         <a
                             href={addressOf({ page: "definition", id: definition.id })}
@@ -61,7 +61,7 @@ function DefinitionCard({ definition }: { definition: Definition }) {
                     </h2>
                 </CardTitle>
                 {description && (
-                    <CardDescription className="line-clamp-3">
+                    <CardDescription className="line-clamp-3 leading-relaxed">
                         <InlineMarkdown text={description} hasLinks={false} />
                     </CardDescription>
                 )}

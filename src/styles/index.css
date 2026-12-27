@@ -5,12 +5,20 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+    /* A tenth less than by default, so that the larger root size enlarges the text but not the gaps. */
+    --spacing: 0.225rem;
+    /* The smallest size of a control on a touch screen, as a fingertip is less precise than a mouse. */
+    --spacing-touch: 44px;
+}
+
 @theme inline {
     /* The canvas of the blueprint and of the dependencies. */
     --color-canvas: var(--canvas);
     --color-node: var(--node);
     --color-edge: var(--edge);
     --color-selected: var(--selected);
+    --color-highlight: var(--highlight);
     --color-gate: var(--gate);
     --color-stage-blue: var(--stage-blue);
     --color-stage-orange: var(--stage-orange);
@@ -61,94 +69,93 @@
 }
 
 :root {
-    --canvas: oklch(0.92 0 0);
-    --node: oklch(0.965 0 0);
-    --edge: oklch(0.55 0 0);
-    --selected: oklch(0.55 0.22 262);
-    --gate: oklch(0.55 0.14 60);
+    --canvas: #d9dddd;
+    --node: #eef0f0;
+    --edge: #6b7070;
+    --selected: #3d3d40;
+    /* Under the lines of what is selected. The orange alone is too light for a line on the gray. */
+    --highlight: var(--accent);
+    --gate: #8a6410;
     --stage-blue: oklch(0.55 0.2 262);
     --stage-orange: oklch(0.58 0.17 45);
     --stage-pink: oklch(0.56 0.21 355);
     --stage-purple: oklch(0.54 0.23 295);
     --stage-green: oklch(0.53 0.15 150);
     --stage-teal: oklch(0.53 0.1 200);
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
+    --background: #d9dddd;
+    --foreground: #1f1f21;
+    --card: #ffffff;
+    --card-foreground: #1f1f21;
+    --popover: #ffffff;
+    --popover-foreground: #1f1f21;
+    --primary: #3d3d40;
+    --primary-foreground: #ffffff;
+    --secondary: #e9ecec;
+    --secondary-foreground: #3d3d40;
+    --muted: #e9ecec;
+    --muted-foreground: #555858;
+    /* The same in both themes. The icons in .github/assets have it too, as a file can't read it. */
+    --accent: #ecc255;
+    --accent-foreground: #1f1f21;
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --border: #c3c9c9;
+    --input: #c3c9c9;
+    --ring: #3d3d40;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar: #3d3d40;
+    --sidebar-foreground: #eef0f0;
+    --sidebar-primary: var(--accent);
+    --sidebar-primary-foreground: var(--accent-foreground);
+    --sidebar-accent: #505054;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #3d3d40;
+    --sidebar-ring: var(--accent);
 }
 
 .dark {
-    --canvas: oklch(0.32 0 0);
-    --node: oklch(0.235 0 0);
-    --edge: oklch(0.65 0 0);
-    --selected: oklch(0.7 0.16 262);
-    --gate: oklch(0.8 0.15 80);
+    --canvas: #28282b;
+    --node: #323235;
+    --edge: #969b9b;
+    --selected: var(--accent);
+    --highlight: color-mix(in oklab, var(--accent) 35%, transparent);
+    --gate: var(--accent);
     --stage-blue: oklch(0.7 0.16 262);
     --stage-orange: oklch(0.75 0.16 55);
     --stage-pink: oklch(0.72 0.18 355);
     --stage-purple: oklch(0.72 0.16 295);
     --stage-green: oklch(0.78 0.17 150);
     --stage-teal: oklch(0.78 0.12 200);
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --background: #1f1f21;
+    --foreground: #eef0f0;
+    --card: #3d3d40;
+    --card-foreground: #eef0f0;
+    --popover: #3d3d40;
+    --popover-foreground: #eef0f0;
+    --primary: #d9dddd;
+    --primary-foreground: #1f1f21;
+    --secondary: #505054;
+    --secondary-foreground: #eef0f0;
+    --muted: #505054;
+    --muted-foreground: #c3c8c8;
     --destructive: oklch(0.704 0.191 22.216);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --ring: var(--accent);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --sidebar: #161618;
+    --sidebar-foreground: #eef0f0;
+    --sidebar-accent: #323235;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #323235;
 }
 
 @layer base {
@@ -160,5 +167,13 @@
     }
     html {
         @apply font-sans;
+        /* All text is in rem, so this makes it larger everywhere at once. */
+        font-size: 112.5%;
+    }
+    @media (pointer: coarse) {
+        button {
+            min-block-size: var(--spacing-touch);
+            min-inline-size: var(--spacing-touch);
+        }
     }
 }

@@ -25,7 +25,7 @@ export function Markdown({ text, fromPath }: { text: string; fromPath: string })
     const place = useMemo(() => ({ fromPath, hasLinks: true }), [fromPath]);
     return (
         <MarkdownPlaceContext value={place}>
-            <div className="flex flex-col gap-4 text-sm/6 wrap-anywhere">
+            <div className="flex flex-col gap-4 text-sm/relaxed wrap-anywhere">
                 <ReactMarkdown remarkPlugins={PLUGINS} components={BLOCK_COMPONENTS}>
                     {text}
                 </ReactMarkdown>
@@ -59,7 +59,7 @@ function useTarget(reference: string): string | undefined {
 function InlineCode({ children }: { children?: ReactNode }) {
     const target = useTarget(String(children));
     const code = (
-        <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">{children}</code>
+        <code className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[0.9em]">{children}</code>
     );
     return target === undefined ? code : <TextLink href={target}>{code}</TextLink>;
 }
@@ -87,7 +87,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         ? children.props.children
         : children;
     return (
-        <pre className="rounded-lg border bg-muted/50 p-3 font-mono text-xs/5 wrap-anywhere whitespace-pre-wrap">
+        <pre className="rounded-lg border bg-muted/50 p-4 font-mono text-xs/5 wrap-anywhere whitespace-pre-wrap">
             <code>{text}</code>
         </pre>
     );
@@ -103,19 +103,19 @@ const BLOCK_COMPONENTS: Components = {
     code: INLINE_COMPONENTS.code,
     a: INLINE_COMPONENTS.a,
     pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-    h1: ({ children }) => <h2 className="text-lg font-semibold">{children}</h2>,
-    h2: ({ children }) => <h3 className="mt-2 text-base font-semibold">{children}</h3>,
-    h3: ({ children }) => <h4 className="mt-1 font-semibold">{children}</h4>,
+    h1: ({ children }) => <h2 className="text-xl font-semibold">{children}</h2>,
+    h2: ({ children }) => <h3 className="mt-4 text-lg font-semibold">{children}</h3>,
+    h3: ({ children }) => <h4 className="mt-2 text-base font-semibold">{children}</h4>,
     h4: ({ children }) => <h5 className="font-medium">{children}</h5>,
     ul: ({ children }) => (
-        <ul className="flex list-disc flex-col gap-1.5 pl-5 marker:text-muted-foreground">
+        <ul className="flex list-disc flex-col gap-2 pl-5 marker:text-muted-foreground">
             {children}
         </ul>
     ),
     ol: ({ children, start }) => (
         <ol
             start={start}
-            className="flex list-decimal flex-col gap-1.5 pl-5 marker:text-muted-foreground"
+            className="flex list-decimal flex-col gap-2 pl-5 marker:text-muted-foreground"
         >
             {children}
         </ol>
@@ -133,11 +133,11 @@ const BLOCK_COMPONENTS: Components = {
         </div>
     ),
     th: ({ children }) => (
-        <th scope="col" className="border-b bg-muted/50 px-3 py-1.5 font-medium">
+        <th scope="col" className="border-b bg-muted/50 px-4 py-2 font-medium">
             {children}
         </th>
     ),
     td: ({ children }) => (
-        <td className="border-b px-3 py-1.5 align-top in-[tr:last-child]:border-b-0">{children}</td>
+        <td className="border-b px-4 py-2 align-top in-[tr:last-child]:border-b-0">{children}</td>
     ),
 };

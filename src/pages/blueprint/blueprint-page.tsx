@@ -1,8 +1,9 @@
 import { CanvasPage } from "@/app/canvas-page";
 import { CodeView } from "@/app/code-view";
 import { useFactory } from "@/app/factory-context";
+import { SwitchItem } from "@/app/switch-item";
 import { navigate } from "@/app/use-route";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { BlueprintCanvas } from "@/graph/blueprint-canvas";
 import { findFile, findStage, findTransition } from "@/lib/queries";
 import type { BlueprintView } from "@/lib/routes";
@@ -27,7 +28,7 @@ export function BlueprintPage({ view, selection }: BlueprintPageProps) {
             panel={<BlueprintPanel selection={selection} />}
         >
             {view === "source" ? (
-                <div className="h-full pt-3">
+                <div className="h-full py-3 pl-3">
                     <BlueprintSource />
                 </div>
             ) : (
@@ -59,7 +60,7 @@ function BlueprintSource() {
             aria-label="Source of the blueprint"
             // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
             tabIndex={0}
-            className="h-full overflow-y-auto bg-background outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-foreground"
+            className="h-full overflow-y-auto rounded-xl border bg-card outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-foreground"
         >
             <CodeView text={findFile(factory, factory.blueprintPath)?.content ?? ""} />
         </section>
@@ -70,9 +71,8 @@ function ViewSwitch({ view, selection }: BlueprintPageProps) {
     return (
         <ToggleGroup
             aria-label="Show as"
-            size="sm"
             spacing={0.5}
-            className="border bg-card p-0.5 shadow-sm"
+            className="border bg-card p-1 shadow-sm"
             value={[view]}
             onValueChange={([next]) => {
                 // Pressing the active choice again would leave none.
@@ -81,8 +81,8 @@ function ViewSwitch({ view, selection }: BlueprintPageProps) {
                 }
             }}
         >
-            <ToggleGroupItem value="canvas">Canvas</ToggleGroupItem>
-            <ToggleGroupItem value="source">YAML</ToggleGroupItem>
+            <SwitchItem value="canvas">Canvas</SwitchItem>
+            <SwitchItem value="source">YAML</SwitchItem>
         </ToggleGroup>
     );
 }

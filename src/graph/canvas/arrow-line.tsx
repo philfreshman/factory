@@ -15,8 +15,9 @@ interface ArrowLineProps {
 const START_RADIUS = 2;
 /** Narrower than the space between two lanes, so that a click never hits the wrong one. */
 const CLICK_WIDTH = 12;
-const FOCUS_WIDTH = 7;
-const ARROWHEAD = "M 0 0 L -7 -3.5 L -7 3.5 Z";
+const HIGHLIGHT_WIDTH = 6;
+const FOCUS_WIDTH = 10;
+const ARROWHEAD = "M 0 0 L -9 -4.5 L -9 4.5 Z";
 
 const EMPHASIS_CLASS: Record<Emphasis, string> = {
     none: "text-edge",
@@ -40,8 +41,11 @@ export function ArrowLine({ path, start, tip, angle, emphasis }: ArrowLineProps)
                 strokeWidth={FOCUS_WIDTH}
                 className="stroke-selected/40 opacity-0 group-focus-visible/edge:opacity-100"
             />
+            {(emphasis === "related" || emphasis === "selected") && (
+                <path d={path} strokeWidth={HIGHLIGHT_WIDTH} className="stroke-highlight" />
+            )}
             <path d={path} strokeWidth={CLICK_WIDTH} stroke="transparent" />
-            <path d={path} stroke="currentColor" strokeWidth={emphasis === "selected" ? 2 : 1.25} />
+            <path d={path} stroke="currentColor" strokeWidth={emphasis === "selected" ? 2 : 1.5} />
             <circle cx={start.x} cy={start.y} r={START_RADIUS} fill="currentColor" />
             <path
                 d={ARROWHEAD}

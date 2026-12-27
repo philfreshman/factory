@@ -1,9 +1,11 @@
-import type { MouseEvent } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import { AppSidebar } from "@/app/app-sidebar";
 import { crumbsOf } from "@/app/crumbs";
 import { FactoryProvider } from "@/app/factory-context";
+import { SidePanelProvider } from "@/app/side-panel-context";
 import { TopBar } from "@/app/top-bar";
 import { useDocumentTitle, useFocusOnPageChange } from "@/app/use-page-change";
+import { useRememberedOpen } from "@/app/use-remembered-open";
 import { useRoute } from "@/app/use-route";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -12,14 +14,26 @@ import type { Route } from "@/lib/routes";
 import { Page } from "@/pages/page";
 import type { Factory } from "@/types";
 
+/** The collapsed width follows the spacing, so that the icons stay in the middle. */
+const SIDEBAR_WIDTHS = {
+    "--sidebar-width": "14rem",
+    "--sidebar-width-icon": "calc(var(--spacing) * 12)",
+} as CSSProperties;
+
 /** Below this width the open sidebar leaves too little room for the page. */
-const WIDE_ENOUGH_FOR_SIDEBAR = 1024;
+const WIDE_ENOUGH_FOR_SIDEBAR = 1152;
+
+const SIDEBAR_KEY = "factory-sidebar";
 
 export function App({ factory }: { factory: Factory }) {
     const route = useRoute();
     const crumbs = crumbsOf(factory, route);
     const page = pageKeyOf(route);
     const main = useFocusOnPageChange(page);
+    const [isSidebarOpen, setIsSidebarOpen] = useRememberedOpen(
+        SIDEBAR_KEY,
+        window.innerWidth >= WIDE_ENOUGH_FOR_SIDEBAR,
+    );
     useDocumentTitle(`${crumbs.at(-1)?.label} · ${factory.name}`);
     const skipToMain = (event: MouseEvent) => {
         // Following the link would replace the address of the page.
@@ -31,7 +45,9 @@ export function App({ factory }: { factory: Factory }) {
             <TooltipProvider>
                 <SidebarProvider
                     className="h-svh"
-                    defaultOpen={window.innerWidth >= WIDE_ENOUGH_FOR_SIDEBAR}
+                    style={SIDEBAR_WIDTHS}
+                    open={isSidebarOpen}
+                    onOpenChange={setIsSidebarOpen}
                 >
                     <a
                         href="#main"
@@ -43,14 +59,16 @@ export function App({ factory }: { factory: Factory }) {
                     <AppSidebar route={route} />
                     <div className="flex min-w-0 flex-1 flex-col">
                         <TopBar crumbs={crumbs} />
-                        <main
-                            key={page}
-                            ref={main}
-                            tabIndex={-1}
-                            className="min-h-0 flex-1 overflow-auto outline-none"
-                        >
-                            <Page route={route} />
-                        </main>
+                        <SidePanelProvider route={route}>
+                            <main
+                                key={page}
+                                ref={main}
+                                tabIndex={-1}
+                                className="min-h-0 flex-1 overflow-auto outline-none"
+                            >
+                                <Page route={route} />
+                            </main>
+                        </SidePanelProvider>
                     </div>
                 </SidebarProvider>
             </TooltipProvider>

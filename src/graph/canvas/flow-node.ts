@@ -35,7 +35,7 @@ export function toFlowNode<Type extends string, Data extends Record<string, unkn
 }
 
 const FOCUS_OUTLINE =
-    "rounded-lg outline-offset-3 outline-selected focus-visible:outline-2 focus-visible:outline-solid";
+    "rounded-xl outline-offset-6 outline-selected focus-visible:outline-2 focus-visible:outline-solid";
 
 /** What makes a node a button that the keyboard reaches. */
 export function selectableNode(label: string, isSelected: boolean) {

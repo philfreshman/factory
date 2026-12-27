@@ -24,12 +24,12 @@ export function SidePanel({
 }: SidePanelProps) {
     return (
         <>
-            <div className="flex flex-col items-start gap-1 px-4 pt-3 pr-14 pb-2">
+            <div className="flex flex-col items-start gap-1.5 px-4 pt-3 pr-14 pb-2">
                 {back && (
                     <ButtonLink
                         href={back.address}
                         variant="ghost"
-                        size="xs"
+                        size="sm"
                         className="-ml-2 text-muted-foreground"
                     >
                         <ArrowLeftIcon data-icon="inline-start" />
@@ -38,13 +38,13 @@ export function SidePanel({
                 )}
                 <h2
                     tabIndex={-1}
-                    className="flex min-h-7 items-center gap-2 text-base font-semibold outline-none"
+                    className="flex min-h-8 items-center gap-2.5 text-lg/snug font-semibold outline-none"
                 >
-                    {Icon && <Icon className={cn("size-4 shrink-0", iconClassName)} aria-hidden />}
+                    {Icon && <Icon className={cn("size-5 shrink-0", iconClassName)} aria-hidden />}
                     {title}
                 </h2>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4 text-sm">
+            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-5 text-sm/relaxed">
                 {children}
             </div>
             {footer && <div className="border-t px-4 py-3">{footer}</div>}

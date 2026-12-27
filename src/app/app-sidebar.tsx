@@ -31,9 +31,9 @@ export function AppSidebar({ route }: { route: Route }) {
     const factory = useFactory();
     return (
         <Sidebar collapsible="icon">
-            <SidebarHeader className="h-12 justify-center">
-                <div className="flex items-center gap-2 px-2 text-sm font-semibold">
-                    <FactoryMark className="size-4 shrink-0" />
+            <SidebarHeader className="h-14 justify-center">
+                <div className="flex items-center gap-2.5 px-2 text-base font-semibold group-data-[collapsible=icon]:px-1">
+                    <FactoryMark className="size-6 shrink-0" />
                     <span className="truncate group-data-[collapsible=icon]:hidden">
                         {factory.name}
                     </span>
@@ -104,6 +104,7 @@ function SidebarEntry({ entry, isActive }: { entry: Entry; isActive: boolean }) 
             <SidebarMenuButton
                 isActive={isActive}
                 tooltip={label}
+                className="h-9 gap-2.5 pointer-coarse:min-h-touch data-active:bg-accent data-active:text-accent-foreground"
                 render={
                     <a
                         href={addressOf(route)}
@@ -115,7 +116,11 @@ function SidebarEntry({ entry, isActive }: { entry: Entry; isActive: boolean }) 
                     </a>
                 }
             />
-            {count !== undefined && <SidebarMenuBadge>{count}</SidebarMenuBadge>}
+            {count !== undefined && (
+                <SidebarMenuBadge className="right-2 peer-data-active/menu-button:text-accent-foreground peer-data-[size=default]/menu-button:top-2 pointer-coarse:peer-data-[size=default]/menu-button:top-3">
+                    {count}
+                </SidebarMenuBadge>
+            )}
         </SidebarMenuItem>
     );
 }

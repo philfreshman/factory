@@ -42,22 +42,33 @@ function TransitionLabel({ transition, rect, emphasis }: TransitionLabelProps) {
     const isHighlighted = emphasis !== "none";
     return (
         // The library lets only lines be clicked, and a label is an area.
-        <g style={{ pointerEvents: "all" }}>
+        <g
+            style={{ pointerEvents: "all" }}
+            className={isHighlighted ? "text-accent-foreground" : "text-foreground"}
+        >
             <rect
                 {...rect}
                 rx={rect.height / 2}
-                className={isHighlighted ? "fill-card stroke-selected" : "fill-card stroke-edge/60"}
+                className={
+                    isHighlighted ? "fill-accent stroke-selected" : "fill-card stroke-edge/60"
+                }
             />
-            {gate && <GateIcon gate={gate} rect={rect} />}
+            {gate && <GateIcon gate={gate} rect={rect} isHighlighted={isHighlighted} />}
             {limit !== undefined && <LimitText limit={limit} rect={rect} />}
         </g>
     );
 }
 
-function GateIcon({ gate, rect }: { gate: string; rect: Rect }) {
+interface GateIconProps {
+    gate: string;
+    rect: Rect;
+    isHighlighted: boolean;
+}
+
+function GateIcon({ gate, rect, isHighlighted }: GateIconProps) {
     const description = describeGate(gate);
     return (
-        <g className="text-gate">
+        <g className={isHighlighted ? undefined : "text-gate"}>
             <title>{description}</title>
             <UserRoundIcon
                 aria-hidden
@@ -81,7 +92,7 @@ function LimitText({ limit, rect }: { limit: number; rect: Rect }) {
                 y={rect.y + rect.height / 2}
                 textAnchor="end"
                 dominantBaseline="central"
-                className="fill-foreground text-[10px] font-medium"
+                className="fill-current text-[12.5px] font-medium"
             >
                 {limitText(limit)}
             </text>

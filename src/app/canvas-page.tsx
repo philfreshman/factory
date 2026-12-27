@@ -1,13 +1,13 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 import { PageTitle } from "@/app/page-title";
+import { useSidePanel } from "@/app/side-panel-context";
 import { Button } from "@/components/ui/button";
 
 interface CanvasPageProps {
     title: string;
     panelLabel: string;
-    /** What is selected. A new selection opens the panel, because it is shown there. */
     selected: string | null;
     toolbar?: ReactNode;
     panel: ReactNode;
@@ -25,12 +25,7 @@ export function CanvasPage({
     panel,
     children,
 }: CanvasPageProps) {
-    const [isOpen, setIsOpen] = useState(true);
-    const [shown, setShown] = useState(selected);
-    if (shown !== selected) {
-        setShown(selected);
-        setIsOpen(isOpen || selected !== null);
-    }
+    const { isOpen, setIsOpen } = useSidePanel();
     const panelElement = useFocusWhenLost(selected);
     const Icon = isOpen ? PanelRightCloseIcon : PanelRightOpenIcon;
     return (
@@ -43,8 +38,8 @@ export function CanvasPage({
             </div>
             <Button
                 variant="outline"
-                size="icon-sm"
-                className="absolute top-6 right-6 z-10"
+                size="icon"
+                className="absolute top-6 right-6 z-10 bg-card"
                 aria-label={isOpen ? "Hide the panel" : "Show the panel"}
                 aria-expanded={isOpen}
                 aria-controls={PANEL_ID}
@@ -57,7 +52,7 @@ export function CanvasPage({
                 id={PANEL_ID}
                 aria-label={panelLabel}
                 hidden={!isOpen}
-                className="m-3 flex w-80 shrink-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm [[hidden]]:hidden"
+                className="m-3 flex w-80 shrink-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm lg:w-107 [[hidden]]:hidden"
             >
                 {panel}
             </aside>

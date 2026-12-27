@@ -2,7 +2,7 @@
 export function CodeView({ text }: { text: string }) {
     const lines = text.replace(/\n$/, "").split("\n");
     return (
-        <pre className="py-3 font-mono text-xs/5 [counter-reset:line]">
+        <pre className="py-4 font-mono text-xs/5 [counter-reset:line]">
             <code>
                 {lines.map((line, index) => (
                     <span

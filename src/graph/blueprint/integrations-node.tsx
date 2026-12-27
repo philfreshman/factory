@@ -33,7 +33,7 @@ function IntegrationIcon({ id }: { id: string }) {
             )}
             style={{ width: INTEGRATION_ICON_SIZE, height: INTEGRATION_ICON_SIZE }}
         >
-            <Icon aria-hidden className="size-3.5" />
+            <Icon aria-hidden className="size-4" />
             <span className="sr-only">{name}</span>
         </span>
     );

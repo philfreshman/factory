@@ -9,8 +9,8 @@ import type { Problem } from "@/types";
 export function ProblemsPage() {
     const { problems } = useFactory();
     return (
-        <div className="flex flex-col gap-6 p-6">
-            <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-6 p-5 sm:p-7">
+            <div className="flex flex-col gap-2">
                 <PageTitle>Problems</PageTitle>
                 <p className="text-sm text-muted-foreground">
                     {problems.length > 0
@@ -19,11 +19,11 @@ export function ProblemsPage() {
                 </p>
             </div>
             {problems.length > 0 && (
-                <ul className="max-w-3xl divide-y rounded-lg border">
+                <ul className="max-w-3xl divide-y rounded-xl border bg-card">
                     {problems.map((problem) => (
                         <li
                             key={`${problem.path} ${problem.message}`}
-                            className="flex flex-col gap-1 px-4 py-3 text-sm"
+                            className="flex flex-col gap-1.5 px-5 py-4 text-sm/relaxed"
                         >
                             <p>
                                 <InlineMarkdown text={problem.message} />

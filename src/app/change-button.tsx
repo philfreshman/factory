@@ -24,7 +24,11 @@ function CopyPrompt({ prompt }: { prompt: string }) {
     const Icon = outcome === "copied" ? CheckIcon : CopyIcon;
     return (
         <div className="flex min-w-0 flex-col items-start gap-2">
-            <Button variant="outline" size="sm" onClick={() => void copy(prompt).then(setOutcome)}>
+            <Button
+                size="lg"
+                className="bg-accent px-3.5 text-accent-foreground hover:bg-accent/80"
+                onClick={() => void copy(prompt).then(setOutcome)}
+            >
                 <Icon data-icon="inline-start" />
                 Change in Claude Code
             </Button>
