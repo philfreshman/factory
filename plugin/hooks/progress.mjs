@@ -7,6 +7,8 @@ import { DELIVERY } from "./blueprint.mjs";
 /** @typedef {import("./blueprint.mjs").Stage} Stage */
 /** @typedef {import("../types/index.d.ts").IssueStatus} IssueStatus */
 /** @typedef {import("../types/index.d.ts").Step} Step */
+/** @typedef {import("../types/index.d.ts").Summary} Summary */
+/** @typedef {import("../types/index.d.ts").IssueView} IssueView */
 /** @typedef {import("../types/index.d.ts").View} View */
 /** @typedef {{ number: number, title: string, url: string, result?: string }} QueuedIssue */
 
@@ -26,8 +28,8 @@ import { DELIVERY } from "./blueprint.mjs";
  */
 
 /**
- * How often a stage of an issue started, and how it ended last.
- * @typedef {{ rounds: number, since: number, isRunning: boolean, result?: string }} Visit
+ * How often a stage of an issue started, how long its ended rounds took, and how it ended last.
+ * @typedef {{ rounds: number, since: number, spent: number, isRunning: boolean, result?: string }} Visit
  */
 
 /**
@@ -49,6 +51,7 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {boolean} isEnded
  * @property {string} [stage] The id of an outer stage that looks at several issues at once.
  * @property {number} since When `stage` started, in milliseconds.
+ * @property {number} start When the run began, in milliseconds.
  * @property {number} lastEvent In milliseconds.
  */
 
@@ -62,8 +65,12 @@ import { DELIVERY } from "./blueprint.mjs";
 
 /** The only result that leaves nothing for the human to do. */
 const DONE = "merged";
-/** The result that says nothing more than its status does. */
-const WAITING = "waiting";
+/** What the human has to do, by the result of the delivery. */
+const TASKS = new Map([
+    ["ready", "Ready for you to merge"],
+    ["partly merged", "Partly merged, the rest waits for your answer"],
+    ["waiting", "Waits for your answer or your help"],
+]);
 
 const MINUTE_MS = 60_000;
 /** Between the end of one agent and the start of the next, nobody seems to be at work for a moment. */
@@ -93,12 +100,13 @@ export function readLines(text) {
  */
 export function followRun(lines, stages, repositoryUrl) {
     /** @type {RunProgress} */
-    const run = { issues: [], isEnded: false, since: 0, lastEvent: 0 };
+    const run = { issues: [], isEnded: false, since: 0, start: 0, lastEvent: 0 };
     const innerStages = new Set(stages.filter(({ isInner }) => isInner).map(({ id }) => id));
     /** @type {Map<number, string | undefined>} The results as the notes had them before. */
     const noted = new Map();
     for (const line of lines) {
         const time = Date.parse(line.time);
+        run.start ||= time;
         run.lastEvent = time;
         if (line.event === "queue") {
             readQueue(run, line, noted, time);
@@ -124,7 +132,7 @@ export function followRun(lines, stages, repositoryUrl) {
 function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
     const isNewRun = run.isEnded && !isEnded;
     if (isNewRun) {
-        run.issues = [];
+        Object.assign(run, { issues: [], start: time });
         noted.clear();
     }
     const queued = issues.map(({ number, title, url, result }) => {
@@ -180,7 +188,7 @@ function followStage(issue, { event, result }, stage, time, innerStages) {
         // A worker can report twice about the same end, and only one of the two has the result.
         current.result = result ?? (current.isRunning ? undefined : current.result);
         if (current.isRunning && issue.stage === stage) issue.since = time;
-        current.isRunning = false;
+        endVisit(current, time);
         if (!innerStages.has(stage) && issue.status === "running") issue.status = "queued";
         return;
     }
@@ -189,7 +197,7 @@ function followStage(issue, { event, result }, stage, time, innerStages) {
     // No event tells that a skill has ended, so it ends when the next stage starts.
     for (const other of Object.keys(issue.visits)) {
         const before = issue.visits[other];
-        if (before && other !== DELIVERY) before.isRunning = false;
+        if (before && other !== DELIVERY) endVisit(before, time);
     }
     visit(issue, stage, time, isNewRound);
     Object.assign(issue, { stage, since: time, status: "running", result: undefined });
@@ -202,8 +210,19 @@ function followStage(issue, { event, result }, stage, time, innerStages) {
  * @param {boolean} [isNewRound]
  */
 function visit(issue, stage, time, isNewRound = true) {
-    const rounds = (issue.visits[stage]?.rounds ?? 0) + (isNewRound ? 1 : 0);
-    issue.visits[stage] = { rounds, since: time, isRunning: true };
+    const before = issue.visits[stage];
+    if (before) endVisit(before, time);
+    const rounds = (before?.rounds ?? 0) + (isNewRound ? 1 : 0);
+    issue.visits[stage] = { rounds, since: time, spent: before?.spent ?? 0, isRunning: true };
+}
+
+/**
+ * @param {Visit} visited
+ * @param {number} time
+ */
+function endVisit(visited, time) {
+    if (visited.isRunning) visited.spent += time - visited.since;
+    visited.isRunning = false;
 }
 
 /**
@@ -212,7 +231,7 @@ function visit(issue, stage, time, isNewRound = true) {
  * @param {number} time
  */
 function finish(issue, result, time) {
-    for (const visited of Object.values(issue.visits)) visited.isRunning = false;
+    for (const visited of Object.values(issue.visits)) endVisit(visited, time);
     const status = result === DONE ? "finished" : "waiting";
     Object.assign(issue, { status, result, since: time });
 }
@@ -261,30 +280,101 @@ export function createView(run, stages, session) {
     return {
         row: describeRun(run, stages, session),
         isGoingOn: session.isAlive && !run.isEnded,
+        summary: summarize(run, session),
+        outerStage: describeOuterStage(run, stages, session),
         issues: run.issues.map((issue) => {
-            const { number, title, url, pr, status } = issue;
+            const { number, title, url, pr } = issue;
+            const status = statusOf(issue, session);
+            const steps = listSteps(issue, stages, session);
             const text = describeIssue(issue, stages, session);
-            return { number, title, url, pr, status, text, steps: listSteps(issue, stages) };
+            return { number, title, url, pr, status, steps, ...text };
         }),
     };
+}
+
+/**
+ * @param {IssueProgress} issue
+ * @param {Session} session
+ * @returns {IssueStatus}
+ */
+function statusOf({ status }, { isAlive }) {
+    return status === "running" && !isAlive ? "paused" : status;
+}
+
+/**
+ * @param {RunProgress} run
+ * @param {Session} session
+ * @returns {Summary}
+ */
+function summarize(run, session) {
+    const [done, waiting, total] = [
+        countIssues(run, "finished"),
+        countIssues(run, "waiting"),
+        run.issues.length,
+    ];
+    const isGoingOn = session.isAlive && !run.isEnded;
+    return {
+        alert: run.isEnded ? undefined : describeHold(session),
+        text: [`${done} of ${total} done`, ...describeWaiting(waiting)].join(" · "),
+        time: formatDuration((isGoingOn ? session.now : run.lastEvent) - run.start),
+        done,
+        waiting,
+        total,
+    };
+}
+
+/**
+ * @param {RunProgress} run
+ * @param {IssueStatus} status
+ */
+function countIssues({ issues }, status) {
+    return issues.filter((issue) => issue.status === status).length;
+}
+
+/** @param {number} count */
+function describeWaiting(count) {
+    return count > 0 ? [`${count} ${count === 1 ? "needs" : "need"} you`] : [];
+}
+
+/** @param {Session} session */
+function describeHold({ isAlive, isAsking }) {
+    if (!isAlive) return "Paused";
+    return isAsking ? "Waiting for your answer" : undefined;
 }
 
 /**
  * The stages of an issue in the order of the blueprint, once an orchestrator has it.
  * @param {IssueProgress} issue
  * @param {Stage[]} stages
+ * @param {Session} session
  * @returns {Step[]}
  */
-export function listSteps(issue, stages) {
+function listSteps(issue, stages, session) {
     if (!issue.visits[DELIVERY]) return [];
     const steps = stages.filter(({ isInner, kind }) => isInner && kind === "work");
     const last = steps.findLastIndex(({ id }) => issue.visits[id]);
-    const hasEnded = issue.status === "finished" || issue.status === "waiting";
+    const isRunning = statusOf(issue, session) === "running";
     return steps.map(({ id, name }, index) => {
         const visited = issue.visits[id];
-        if (visited) return { name, state: visited.isRunning ? "running" : "finished" };
-        return { name, state: hasEnded || index < last ? "skipped" : "ahead" };
+        if (!visited) {
+            // An issue that waits for the human can still go on with the stages after the last one.
+            const isSkipped = issue.status === "finished" || index < last;
+            return { name, state: isSkipped ? "skipped" : "ahead", rounds: 0 };
+        }
+        const { rounds, result } = visited;
+        const time = describeTimeSpent(visited, isRunning ? session.now : undefined);
+        const state = !visited.isRunning ? "finished" : isRunning ? "running" : "paused";
+        return { name, state, time, rounds, result };
     });
+}
+
+/**
+ * @param {Visit} visited
+ * @param {number} [now] Missing if nobody knows how long a round went on before it was interrupted.
+ */
+function describeTimeSpent({ spent, since, isRunning }, now) {
+    if (!isRunning) return formatDuration(spent);
+    return now === undefined ? undefined : formatDuration(spent + now - since);
 }
 
 /**
@@ -299,7 +389,8 @@ export function describeStage(issue, stages, now) {
     const visited = stage && issue.visits[stage.id];
     const time = formatDuration(now - issue.since);
     if (!stage || !visited) return `Start, ${time}`;
-    const round = visited.rounds > 1 ? `, ${describeRound(visited.rounds, stage)}` : "";
+    const round =
+        visited.rounds > 1 ? `, ${describeRound(visited.rounds, stage).toLowerCase()}` : "";
     if (visited.isRunning) return `${stage.name}${round}, ${time}`;
     return `${stage.name}${round} finished${visited.result ? `: ${visited.result}` : ""}, ${time} ago`;
 }
@@ -310,13 +401,13 @@ export function describeStage(issue, stages, now) {
  */
 function describeRound(rounds, { maxRounds }) {
     // Another stage can also lead back here, and those rounds have a limit of their own.
-    return maxRounds && rounds <= maxRounds ? `round ${rounds} of ${maxRounds}` : `round ${rounds}`;
+    return maxRounds && rounds <= maxRounds ? `Round ${rounds} of ${maxRounds}` : `Round ${rounds}`;
 }
 
 /** @param {number} milliseconds */
 export function formatDuration(milliseconds) {
     const minutes = Math.floor(milliseconds / MINUTE_MS);
-    if (minutes < 1) return "less than 1 min";
+    if (minutes < 1) return "<1 min";
     if (minutes < MINUTES_PER_HOUR) return `${minutes} min`;
     return `${Math.floor(minutes / MINUTES_PER_HOUR)} h ${minutes % MINUTES_PER_HOUR} min`;
 }
@@ -328,35 +419,43 @@ export function formatDuration(milliseconds) {
  * @param {Session} session
  * @returns {string | undefined}
  */
-export function describeRun(run, stages, { now, isAlive, isAsking }) {
-    const count = (/** @type {IssueStatus} */ status) =>
-        run.issues.filter((issue) => issue.status === status).length;
-    const waiting = count("waiting") > 0 ? [`${count("waiting")} waiting for you`] : [];
-    if (run.isEnded || run.issues.length === 0) return waiting[0];
+export function describeRun(run, stages, session) {
+    const [waiting] = describeWaiting(countIssues(run, "waiting"));
+    if (run.isEnded || run.issues.length === 0) return waiting;
 
-    const current = describeCurrent(run, stages, now, isAlive);
-    const hasWorkLeft = count("queued") > 0 || current !== undefined;
-    if (!hasWorkLeft) return waiting[0];
-    const lead = isAlive ? (isAsking ? ["Waiting for your answer"] : []) : ["Paused"];
-    const queued = count("queued") > 0 ? [`${count("queued")} queued`] : [];
-    return [...lead, ...(current ? [current] : []), ...queued, ...waiting].join(" · ");
+    const queued = countIssues(run, "queued");
+    const current = describeCurrent(run, stages, session);
+    if (queued === 0 && !current) return waiting;
+    return [describeHold(session), current, queued > 0 && `${queued} queued`, waiting]
+        .filter(Boolean)
+        .join(" · ");
 }
 
 /**
  * @param {RunProgress} run
  * @param {Stage[]} stages
- * @param {number} now
- * @param {boolean} isAlive
+ * @param {Session} session
  */
-function describeCurrent(run, stages, now, isAlive) {
-    const outer = stages.find(({ id }) => id === run.stage);
-    if (outer) return isAlive ? `${outer.name}, ${formatDuration(now - run.since)}` : outer.name;
+function describeOuterStage(run, stages, { now, isAlive }) {
+    const stage = stages.find(({ id }) => id === run.stage);
+    if (!stage) return undefined;
+    return isAlive ? `${stage.name}, ${formatDuration(now - run.since)}` : stage.name;
+}
+
+/**
+ * @param {RunProgress} run
+ * @param {Stage[]} stages
+ * @param {Session} session
+ */
+function describeCurrent(run, stages, session) {
+    const outer = describeOuterStage(run, stages, session);
+    if (outer) return outer;
     const running = run.issues.filter(({ status }) => status === "running");
     const [first] = running;
     if (!first) return undefined;
-    if (running.length > 1) return `${nameOf(first.stage, stages)}, ${running.length} issues`;
-    const where = isAlive ? describeStage(first, stages, now) : nameOf(first.stage, stages);
-    return `#${first.number} ${where}`;
+    const name = nameOf(first.stage, stages);
+    if (running.length > 1) return `${name}, ${running.length} issues`;
+    return `#${first.number} ${session.isAlive ? describeStage(first, stages, session.now) : name}`;
 }
 
 /**
@@ -364,17 +463,41 @@ function describeCurrent(run, stages, now, isAlive) {
  * @param {IssueProgress} issue
  * @param {Stage[]} stages
  * @param {Session} session
- * @returns {string}
+ * @returns {Pick<IssueView, "headline" | "detail" | "time">}
  */
-export function describeIssue(issue, stages, { now, isAlive }) {
-    const isRunning = issue.status === "running";
-    if (isRunning && isAlive) return `Running: ${describeStage(issue, stages, now)}`;
-    if (isRunning || issue.status === "stopped") {
-        return `Stopped at ${nameOf(issue.stage, stages)}`;
+function describeIssue(issue, stages, session) {
+    const delivery = issue.visits[DELIVERY];
+    const time = delivery && describeTimeSpent(delivery);
+    const name = nameOf(issue.stage, stages);
+    switch (issue.status) {
+        case "queued":
+            return { headline: "Queued" };
+        case "finished":
+            return { headline: "Merged", time };
+        case "waiting":
+            return { headline: TASKS.get(issue.result ?? "") ?? "Waits for you", time };
+        case "stopped":
+            return { headline: `Stopped at ${name}` };
+        default:
+            return { headline: name, ...describeCurrentStage(issue, stages, session) };
     }
-    if (issue.status === "queued") return "Queued";
-    if (issue.status === "finished") return `Finished: ${issue.result}`;
-    return issue.result === WAITING ? "Waiting for you" : `Waiting for you: ${issue.result}`;
+}
+
+/**
+ * @param {IssueProgress} issue
+ * @param {Stage[]} stages
+ * @param {Session} session
+ * @returns {Pick<IssueView, "detail" | "time">}
+ */
+function describeCurrentStage(issue, stages, { now, isAlive }) {
+    const stage = stages.find(({ id }) => id === issue.stage);
+    const visited = stage && issue.visits[stage.id];
+    const round = stage && visited && visited.rounds > 1 && describeRound(visited.rounds, stage);
+    const time = formatDuration(now - issue.since);
+    const hasEnded = visited && !visited.isRunning;
+    const end = hasEnded && `${visited.result ?? "finished"} ${time} ago`;
+    const detail = [round, end, !isAlive && "Paused"].filter(Boolean).join(" · ") || undefined;
+    return { detail, time: isAlive && !hasEnded ? time : undefined };
 }
 
 /**

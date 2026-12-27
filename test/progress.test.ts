@@ -47,9 +47,9 @@ const queue = (results: Record<number, string | undefined>, isEnded = false) => 
         result,
     })),
 });
-const statesOf = (lines: LogLine[]) =>
+const statesOf = (lines: LogLine[], session = {}) =>
     Object.fromEntries(
-        (show(lines).issues[0]?.steps ?? []).map(({ name, state }) => [name, state]),
+        (show(lines, session).issues[0]?.steps ?? []).map(({ name, state }) => [name, state]),
     );
 
 describe("the row", () => {
@@ -74,7 +74,14 @@ describe("the row", () => {
         const view = show(lines, { isAlive: false });
         expect(view.row).toBe("Paused · #64 Implement");
         expect(view.isGoingOn).toBe(false);
-        expect(view.issues[0]?.text).toBe("Stopped at Implement");
+        expect(view.summary.alert).toBe("Paused");
+        expect(view.issues[0]).toMatchObject({
+            status: "paused",
+            headline: "Implement",
+            detail: "Paused",
+        });
+        expect(view.issues[0]?.time).toBeUndefined();
+        expect(statesOf(lines, { isAlive: false }).Implement).toBe("paused");
     });
 
     test("is gone after a run that leaves nothing for the human", () => {
@@ -94,7 +101,7 @@ describe("the row", () => {
             end("delivery", "ready"),
             queue({ 64: "ready" }, true),
         );
-        expect(show(lines).row).toBe("1 waiting for you");
+        expect(show(lines).row).toBe("1 needs you");
     });
 
     test("doesn't show without a run", () => {
@@ -114,7 +121,13 @@ describe("an issue", () => {
             end("implement", "pushed"),
             start("review"),
         );
-        expect(show(lines).issues[0]?.text).toBe("Running: Review, round 2 of 3, 1 min");
+        const { row, issues } = show(lines);
+        expect(row).toBe("#64 Review, round 2 of 3, 1 min");
+        expect(issues[0]).toMatchObject({
+            headline: "Review",
+            detail: "Round 2 of 3",
+            time: "1 min",
+        });
     });
 
     test("doesn't count a message to a worker that is still at it", () => {
@@ -122,7 +135,8 @@ describe("an issue", () => {
             ...start("implement"),
             agent: "a2",
         });
-        expect(show(lines).issues[0]?.text).toBe("Running: Implement, 2 min");
+        expect(show(lines).issues[0]).toMatchObject({ headline: "Implement", time: "2 min" });
+        expect(show(lines).issues[0]?.detail).toBeUndefined();
     });
 
     test("shows skipped stages apart from finished ones", () => {
@@ -140,6 +154,39 @@ describe("an issue", () => {
         });
     });
 
+    test("doesn't call the stages skipped that an answer can still lead to", () => {
+        const lines = log(
+            start("delivery"),
+            start("triage"),
+            end("triage", "blocked"),
+            end("delivery", "waiting"),
+        );
+        expect(statesOf(lines)).toMatchObject({ Triage: "finished", Plan: "ahead", Land: "ahead" });
+        expect(show(lines).issues[0]?.headline).toBe("Waits for your answer or your help");
+    });
+
+    test("adds up the time of all rounds of a stage, and of the whole issue", () => {
+        const lines = log(
+            start("delivery"),
+            start("implement"),
+            end("implement", "pushed"),
+            start("review"),
+            end("review", "changes"),
+            start("implement"),
+            end("implement", "pushed"),
+            end("delivery", "ready"),
+        );
+        const [issue] = show(lines).issues;
+        expect(issue?.time).toBe("7 min");
+        expect(issue?.steps.find(({ name }) => name === "Implement")).toEqual({
+            name: "Implement",
+            state: "finished",
+            time: "2 min",
+            rounds: 2,
+            result: "pushed",
+        });
+    });
+
     test("ends a skill when the next stage starts", () => {
         const lines = log(start("delivery"), start("recap"), start("refine"));
         expect(statesOf(lines)).toMatchObject({ Recap: "finished", Refine: "running" });
@@ -152,7 +199,10 @@ describe("an issue", () => {
             end("implement", "pushed"),
             end("implement"),
         );
-        expect(show(lines).issues[0]?.text).toBe("Running: Implement finished: pushed, 2 min ago");
+        expect(show(lines).issues[0]).toMatchObject({
+            headline: "Implement",
+            detail: "pushed 2 min ago",
+        });
     });
 
     test("is merged, with its pull request and no stage running", () => {
@@ -160,7 +210,7 @@ describe("an issue", () => {
         const lines = log(start("delivery"), start("land"), { ...end("delivery", "merged"), pr });
         expect(show(lines).issues[0]).toMatchObject({
             status: "finished",
-            text: "Finished: merged",
+            headline: "Merged",
             pr,
         });
         expect(Object.values(statesOf(lines))).not.toContain("running");
@@ -193,16 +243,51 @@ describe("an issue", () => {
         );
         expect(show(lines).issues[0]).toMatchObject({
             status: "running",
-            text: "Running: Start, 2 min",
+            headline: "Start",
+            time: "2 min",
         });
     });
 
     test("has stopped if the next one started before it had a result", () => {
         const lines = log(start("delivery"), start("implement"), start("delivery", 65));
-        expect(show(lines).issues.map(({ text }) => text)).toEqual([
+        expect(show(lines).issues.map(({ headline }) => headline)).toEqual([
             "Stopped at Implement",
-            "Running: Start, 1 min",
+            "Start",
         ]);
+        expect(statesOf(lines).Implement).toBe("paused");
+    });
+});
+
+describe("the summary", () => {
+    const lines = log(
+        queue({ 64: undefined, 65: undefined, 66: undefined }),
+        start("delivery"),
+        end("delivery", "merged"),
+        start("delivery", 65),
+        end("delivery", "ready", 65),
+    );
+
+    test("counts what is done and what needs the human, with the time of the run", () => {
+        expect(show(lines).summary).toEqual({
+            alert: undefined,
+            text: "1 of 3 done · 1 needs you",
+            time: "5 min",
+            done: 1,
+            waiting: 1,
+            total: 3,
+        });
+    });
+
+    test("stops the time when nobody is at work", () => {
+        expect(show(lines, { isAlive: false }).summary).toMatchObject({
+            alert: "Paused",
+            time: "4 min",
+        });
+    });
+
+    test("names a stage that looks at several issues", () => {
+        const recap = { event: "start" as const, stage: "batch-recap" };
+        expect(show(log(queue({ 64: undefined }), recap)).outerStage).toBe("Batch recap, 1 min");
     });
 });
 
@@ -233,7 +318,7 @@ test("skips a line that is only half written", () => {
 });
 
 test.each([
-    [20_000, "less than 1 min"],
+    [20_000, "<1 min"],
     [14 * MINUTE, "14 min"],
     [65 * MINUTE, "1 h 5 min"],
 ])("writes %i ms as %s", (milliseconds, text) => {

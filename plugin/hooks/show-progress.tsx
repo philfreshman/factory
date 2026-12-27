@@ -4,8 +4,9 @@
 
 import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register } from "claude-code";
-import type { IssueView, Step, View } from "../types/index.d.ts";
+import type { View } from "../types/index.d.ts";
 import { readStages, type Stage } from "./blueprint.mjs";
+import { drawPanel } from "./panel.tsx";
 import { createView, followRun, isAtWork, readLines, type RunProgress } from "./progress.mjs";
 
 const PANEL = "factory-progress";
@@ -14,17 +15,10 @@ const POLL_MS = 3000;
 const WORKER_TYPE = /^factory:/;
 const AT_WORK = new Set(["pending", "running", "waiting"]);
 
-const STATUS_COLORS = {
-    queued: "inactive",
-    running: "suggestion",
-    stopped: "error",
-    waiting: "warning",
-    finished: "success",
-} as const;
-
 // Change the tag when the shape of a view changes, because an old one outlives a reload.
-const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-1" });
+const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-2" });
 const hiddenRow = atom({ plugin: "factory", key: "hiddenRow" } as const, null);
+const unfolded = atom({ plugin: "factory", key: "unfolded" } as const, []);
 
 interface Log {
     path: string;
@@ -84,36 +78,17 @@ export const register: Register = (on) => {
     });
 
     on("ui.render", { component: "Pane", requestId: PANEL }, async ($, e) => {
-        const { Box, Link, Text } = $.ui.resolve(e);
-        const issues = (await read($, view))?.issues ?? [];
-
-        const drawStep = ({ name, state }: Step) => {
-            if (state === "running") return <Text weight="bold">● {name}</Text>;
-            if (state === "finished") return <Text>✓ {name}</Text>;
-            if (state === "skipped") return <Text dimColor>– {name} (skipped)</Text>;
-            return <Text dimColor>○ {name}</Text>;
-        };
-        const drawIssue = ({ number, title, url, pr, status, text, steps }: IssueView) => (
-            <Box flexDirection="column">
-                <Box gap="sm">
-                    <Link href={url} label={`#${number}`} />
-                    <Text weight="semibold">{title}</Text>
-                    {pr && <Link href={pr} label="Pull request" />}
-                </Box>
-                <Text color={STATUS_COLORS[status]}>{text}</Text>
-                {steps.length > 0 && (
-                    <Box gap="sm" flexWrap="wrap">
-                        {steps.map(drawStep)}
-                    </Box>
-                )}
-            </Box>
-        );
-        return (
-            <Box flexDirection="column" gap="md">
-                {issues.length === 0 && <Text dimColor>No run in this session.</Text>}
-                {issues.map(drawIssue)}
-            </Box>
-        );
+        return drawPanel(await read($, view), {
+            ui: $.ui.resolve(e),
+            isTerminal: e.surface === "terminal",
+            unfolded: await read($, unfolded),
+            toggle: (issue) =>
+                update($, unfolded, (issues) =>
+                    issues.includes(issue)
+                        ? issues.filter((other) => other !== issue)
+                        : [...issues, issue],
+                ),
+        });
     });
 };
 

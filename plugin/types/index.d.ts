@@ -1,9 +1,20 @@
 // What the mod `show-progress` keeps while a session runs, and draws.
 
-export type IssueStatus = "queued" | "running" | "stopped" | "waiting" | "finished";
+/**
+ * `paused` means that nobody is at work in the session. `stopped` means that the run went on with the
+ * next issue, although this one had no result.
+ */
+export type IssueStatus = "queued" | "running" | "paused" | "stopped" | "waiting" | "finished";
 
 /** One stage of an issue. */
-export type Step = { name: string; state: "finished" | "skipped" | "running" | "ahead" };
+export type Step = {
+    name: string;
+    state: "finished" | "skipped" | "running" | "paused" | "ahead";
+    /** How long it took in all rounds together. */
+    time?: string;
+    rounds: number;
+    result?: string;
+};
 
 export type IssueView = {
     number: number;
@@ -12,14 +23,31 @@ export type IssueView = {
     url: string;
     pr?: string;
     status: IssueStatus;
-    text: string;
+    /** The stage it is at, or what became of it. */
+    headline: string;
+    detail?: string;
+    /** In the current stage while it runs, and for the whole issue after that. */
+    time?: string;
     steps: Step[];
+};
+
+export type Summary = {
+    /** What holds the run up. */
+    alert?: string;
+    text: string;
+    time: string;
+    done: number;
+    waiting: number;
+    total: number;
 };
 
 export type View = {
     /** The row above the message box. Without it, nothing goes on and nothing waits for the human. */
     row?: string;
     isGoingOn: boolean;
+    summary: Summary;
+    /** A stage that looks at several issues at once. */
+    outerStage?: string;
     issues: IssueView[];
 };
 
@@ -29,6 +57,8 @@ declare module "claude-code" {
             view: Shaped<View | null>;
             /** The row that the human has hidden. Another one shows again. */
             hiddenRow: string | null;
+            /** The numbers of the issues whose stages are unfolded in the panel. */
+            unfolded: number[];
         };
     }
 }

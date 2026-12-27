@@ -21,5 +21,5 @@
     },
     "include": ["test", "src", "model", "vite.config.ts", "plugin/hooks"],
     // The types of a mod come with Claude Code, whose `claude plugin validate` checks these.
-    "exclude": ["plugin/hooks/show-progress.tsx", "plugin/hooks/show-progress.test.tsx"]
+    "exclude": ["plugin/hooks/*.tsx"]
 }
