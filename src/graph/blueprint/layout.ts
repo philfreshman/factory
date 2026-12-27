@@ -1,5 +1,6 @@
 import type { Factory, Stage, Transition } from "../../types";
 import { movePoint, moveRect, type Point, type Rect } from "../canvas/geometry";
+import { runnerOf } from "./describe";
 import type { ColumnCard, Link, Side } from "./link";
 import { type Route, routeLinks } from "./routes";
 import {
@@ -108,7 +109,7 @@ function createCard(
         return { stage, index, top, width: CARD_WIDTH, height: CARD_HEIGHT };
     }
     const nested = layoutColumn(factory, stage.id, depth + 1);
-    const bottom = factory.coordinator ? GROUP_FOOTER_HEIGHT : GROUP_BOTTOM_PADDING;
+    const bottom = runnerOf(stage, factory) ? GROUP_FOOTER_HEIGHT : GROUP_BOTTOM_PADDING;
     return {
         stage,
         index,

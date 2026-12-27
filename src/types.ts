@@ -11,7 +11,7 @@ export interface Stage {
     summary: string;
     /** The stage this one is nested in. */
     parent?: string;
-    /** The definition that does the work: an agent or a skill. */
+    /** The definition that does the work: an agent or a skill. For a group, the one that runs it. */
     worker?: DefinitionId;
     color?: StageColor;
     inputs: string[];

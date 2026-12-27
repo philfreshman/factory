@@ -1,7 +1,7 @@
 import type { BlueprintSelection, Factory, Transition } from "../../types";
 import type { Emphasis } from "../canvas/arrow-line";
 import { selectableNode, toFlowNode } from "../canvas/flow-node";
-import { describeStage, describeTransition, nestedStagesText } from "./describe";
+import { describeStage, describeTransition, nestedStagesText, runnerOf } from "./describe";
 import type { IntegrationsNode } from "./integrations-node";
 import type { BlueprintLayout, PlacedIntegrations, PlacedStage, PlacedTransition } from "./layout";
 import type { GroupNode, StageNode } from "./stage-node";
@@ -48,8 +48,8 @@ function toStageNode(
         };
     }
     const nestedStages = nestedStagesText(stage, factory.stages);
-    const coordinator = factory.coordinator?.replace(/^\w+:/, "");
-    const data = { stage, isSelected, nestedStages, coordinator };
+    const runner = runnerOf(stage, factory)?.replace(/^\w+:/, "");
+    const data = { stage, isSelected, nestedStages, runner };
     return { ...toFlowNode({ ...placed, type: "stage-group", data }), ...common };
 }
 

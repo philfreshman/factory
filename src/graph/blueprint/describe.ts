@@ -7,6 +7,11 @@ export function workerText(worker: DefinitionId): string {
     return `${name.join(":")} ${kind}`;
 }
 
+/** Who runs the stages of a group: its own worker, or the coordinator of the whole blueprint. */
+export function runnerOf(group: Stage, factory: Factory): DefinitionId | undefined {
+    return group.worker ?? factory.coordinator;
+}
+
 /** Without start and end, which only mark where the group begins and ends. */
 export function nestedStagesText(group: Stage, stages: Stage[]): string {
     const count = stages.filter(
