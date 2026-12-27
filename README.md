@@ -30,7 +30,7 @@ Open Claude Code in this folder and say what should change. "Change in Claude Co
 
 ## Run it
 
-It needs [Claude Code](https://code.claude.com), Node.js for the hook, and the [GitHub CLI](https://cli.github.com), signed in. The plugin isn't published yet, so start Claude Code in your project with the folder from this repository:
+It needs [Claude Code](https://code.claude.com), Node.js for the hooks, and the [GitHub CLI](https://cli.github.com), signed in. The plugin isn't published yet, so start Claude Code in your project with the folder from this repository:
 
 ```bash
 claude --plugin-dir <path to this repository>/plugin
@@ -80,6 +80,36 @@ The watch list lives in the memory that Claude Code keeps for each project, so i
 
 The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/main/skills/engineering/retro/SKILL.md) by Matt Pocock.
 
+## Jev (optional)
+
+[Jev](https://docs.typesafe.ai/) by TypeSafe AI is a small model that answers yes-or-no questions about a text with a probability. With a token, the factory asks it for three judgments. Without one, everything works as before. "Jev" at the top of the app shows what is different, and doesn't turn it on.
+
+| Judgment                                   | When                                                                                        | What it sends to TypeSafe                                 | What it may do                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------- |
+| Does a report keep its rules?              | A worker hands its report back                                                              | The report                                                | Send the report back once, with what is missing          |
+| Is a new finding the same as an older one? | Recap or Refine changes the watch list                                                      | The entries, without where they were seen and their state | Give the agent a hint, and the agent decides             |
+| Does a command release or deploy?          | The guard hook lets a command through that has a word such as `deploy`, `publish` or `curl` | The command, without the text of heredocs                 | Ask you. It never allows a command that would be stopped |
+
+If Jev doesn't answer within 3 seconds, the factory goes on without it. Before anything is sent, the hooks take out what looks like a token, a key or a password. They know the usual forms only, so don't rely on it for a project whose reports or commands must not leave your computer. How long TypeSafe keeps requests is a matter of its [data processing agreement](https://typesafe.ai/legal/data-processing), so read that first.
+
+**Set it up** with `/factory:init`, which guides you. Two things turn it on: your token, and the permission of the project, which is `FACTORY_JEV` under `env` in its `.claude/settings.json`:
+
+```json
+{ "env": { "FACTORY_JEV": "log" } }
+```
+
+- **`log`** asks Jev and only writes down the answers. Start with this, because the thresholds are a first guess.
+- **`on`** also acts on them.
+- Anything else, or nothing, turns Jev off.
+
+The token stays with you: Claude Code gives it to the hooks, and no agent sees it. The hooks also take it from `TYPESAFE_API_KEY`. Restart Claude Code after a change.
+
+**The log** is `jev-log.jsonl` in the folder that Claude Code keeps for the data of the plugin, and `/factory:init` says where that is. Each line has the probabilities and what was done, or would have been done in the mode `log`. It holds no report, no command and no token. `transcript_path` and `agent_id` lead to the text. After about 20 runs, compare it with what the reviews really missed. A check that caught nothing isn't worth keeping.
+
+**Remove it** by taking `FACTORY_JEV` out of the settings. To get rid of the token too, revoke it at [console.typesafe.ai](https://console.typesafe.ai/keys). `claude plugin configure` keeps a saved token if you enter an empty one, but a revoked token is worth nothing.
+
+Reports are only checked in the auto mode of Claude Code. In the other permission modes, its workers hand their reports back in a way that no hook sees before the orchestrator does (tried with 2.1.358).
+
 ## What is where
 
 | Path                             | What it holds                                                                                                             |
@@ -88,7 +118,7 @@ The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/
 | `plugin/agents/`                 | The orchestrator of an issue, and one worker for each of its stages                                                       |
 | `plugin/skills/`                 | `init` sets up a project, `deliver` runs the queue, `land` merges, `recap` sums up a run, `refine` finds how to do better |
 | `plugin/rules/`                  | What holds in more than one stage. `init` copies them into a project                                                      |
-| `plugin/hooks/`                  | Asks you before the usual commands that release, start a workflow or change the repository                                |
+| `plugin/hooks/`                  | Asks you before the usual commands that release, start a workflow or change the repository, and asks Jev if you use it    |
 | `.claude/skills/change-factory/` | Says how to change all this                                                                                               |
 | `model/`                         | Reads `plugin/` for the app and finds broken references                                                                   |
 | `src/`                           | The app                                                                                                                   |
