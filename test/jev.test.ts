@@ -133,6 +133,16 @@ describe("secrets", () => {
         ["tool --auth-token batteries --all", "tool --auth-token [secret] --all"],
         ["curl -u me:batteries https://a.example", "curl -u [secret] https://a.example"],
         ["curl -H 'Authorization: Bearer batteries'", "curl -H 'Authorization: Bearer [secret]'"],
+        ["curl https://a.example \\\n  -u me:batteries", "curl https://a.example    -u [secret]"],
+        ["curl -su me:batteries https://a.example", "curl -su [secret] https://a.example"],
+        ['{"password": "ab\\"batteries"}', '{"password": [secret]}'],
+        ["DB_PASS=batteries bun run deploy", "DB_PASS=[secret] bun run deploy"],
+        ["curl -H 'Cookie: id=batteries; a=b'", "curl -H 'Cookie: [secret]'"],
+        ["https://horsebatteries@a.example", "https://[secret]@a.example"],
+        [
+            "https://hooks.slack.com/services/T0/batteries",
+            "https://hooks.slack.com/services/[secret]",
+        ],
         ["postgres://me:batteries@db/app", "postgres://me:[secret]@db/app"],
         [`gh${"p_"}correcthorsebatteries`, "[secret]"],
         [`-----BEGIN ${"PRIVATE"} KEY-----\nbatteries\n-----END PRIVATE KEY-----`, "[secret]"],
@@ -142,7 +152,7 @@ describe("secrets", () => {
 
     it("leaves the rest of a report alone", () => {
         const report =
-            "**Commit:** 42ec114\n**Findings:** `src/a.ts:12` drops the token when it is late.\n`bun run test`: 256 passed";
+            "**Commit:** 42ec114\n**Findings:** `src/a.ts:12` drops the token when it is late.\n`bun run test`: 256 passed\nTests passed: 256";
         expect(withoutSecrets(report)).toBe(report);
     });
 

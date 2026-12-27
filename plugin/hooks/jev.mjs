@@ -122,7 +122,10 @@ function readProbabilities(response, ids) {
 
 const SECRET = "[secret]";
 const SECRET_NAME =
-    "(?:passw(?:or)?d|passphrase|secret|token|credentials?|(?:api|access|private|auth)[_-]?key)";
+    // `DB_PASS`, but not the "passed" of a report.
+    "(?:passw(?:or)?d|passphrase|[_-]pass(?![a-z])|secret|token|credentials?|(?:api|access|private|auth)[_-]?key)";
+/** In double quotes, `\"` doesn't end the text. */
+const QUOTED = `"(?:\\\\.|[^"\\\\])*"|'[^']*'`;
 /** Each keeps what stands in front of the secret, as `$1`. */
 const SECRETS = [
     /()-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gs,
@@ -135,13 +138,22 @@ const SECRETS = [
     /(\bbearer +)[\w.~+/=-]{8,}/gi,
     // `https://user:password@host`
     /(:\/\/[^\s/:@]{0,100}:)[^\s/@]+(?=@)/g,
+    // `https://token@host`. A short name, such as `git`, is no secret.
+    /(:\/\/)[^\s/:@]{12,}(?=@)/g,
+    /(\bcookie: *)[^\s"'=]+=[^\n"']+/gi,
+    // The address of a webhook is all that it takes to use it.
+    /(\b(?:hooks\.slack\.com\/\w+|discord(?:app)?\.com\/api\/webhooks)\/)[^\s"']+/g,
     // `API_KEY=…`, `"password": "…"`, `**Token:** …`, `--token …`
     new RegExp(
-        `(${SECRET_NAME}[\\w-]{0,40}["'*_]*[ \\t]*[:=][*_ \\t]*)(?:"[^"]*"|'[^']*'|[^\\s"',;&]+)`,
+        `(${SECRET_NAME}[\\w-]{0,40}["'*_]*[ \\t]*[:=][*_ \\t]*)(?:${QUOTED}|[^\\s"',;&]+)`,
         "gi",
     ),
-    new RegExp(`(--[\\w-]{0,40}${SECRET_NAME} +)(?:"[^"]*"|'[^']*'|[^\\s"']+)`, "gi"),
-    /(\bcurl\b[^\n|;]{0,500}? (?:-u|--user)[ =]?)(?:"[^"]*"|'[^']*'|[^\s"']+)/g,
+    new RegExp(`(--[\\w-]{0,40}${SECRET_NAME} +)(?:${QUOTED}|[^\\s"']+)`, "gi"),
+    // `-u me:…`, also behind other short options, as in `-su me:…`.
+    new RegExp(
+        `(\\bcurl\\b[^\\n|;]{0,500}? (?:-[a-zA-Z]*u|--user)[ =]?)(?:${QUOTED}|[^\\s"']+)`,
+        "g",
+    ),
 ];
 
 /**
@@ -150,7 +162,9 @@ const SECRETS = [
  */
 export function withoutSecrets(text) {
     const token = findToken();
-    const withoutToken = token ? text.replaceAll(token, SECRET) : text;
+    // A command may go on in the next line, between an option and its secret.
+    const joined = text.replaceAll("\\\n", " ");
+    const withoutToken = token ? joined.replaceAll(token, SECRET) : joined;
     return SECRETS.reduce((rest, secret) => rest.replaceAll(secret, `$1${SECRET}`), withoutToken);
 }
 
