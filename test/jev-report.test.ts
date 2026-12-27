@@ -1,5 +1,7 @@
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, test } from "vitest";
-import { checksFor } from "../plugin/hooks/jev-report.mjs";
+import { loadFactory } from "../model/load-factory.ts";
+import { checksFor, FOR_WORKER } from "../plugin/hooks/jev-report.mjs";
 import {
     createDataFolder,
     jevEnvironment,
@@ -43,6 +45,28 @@ describe("the questions", () => {
             "failure",
             "support",
         ]);
+    });
+});
+
+describe("the factory", async () => {
+    const { stages, definitions } = await loadFactory(
+        fileURLToPath(new URL("..", import.meta.url)),
+    );
+
+    it("has the checks for the workers that the blueprint names with Jev", () => {
+        const workers = stages
+            .filter(({ jev, worker }) => jev && worker?.startsWith("agent:"))
+            .map(({ worker }) => worker?.replace("agent:", ""));
+        expect(new Set(workers)).toEqual(new Set(Object.keys(FOR_WORKER)));
+    });
+
+    it("has a reviewer whose verdict the checks recognize", () => {
+        const reviewer = definitions.find(({ id }) => id === "agent:reviewer");
+        const verdict = /^- (\*\*Verdict:\*\* )`approved` or (`changes`)/m.exec(
+            reviewer?.body ?? "",
+        );
+        const report = `${verdict?.[1]}${verdict?.[2]}`;
+        expect(checksFor("factory:reviewer", report)).toHaveProperty("failure");
     });
 });
 

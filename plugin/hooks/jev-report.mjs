@@ -11,7 +11,7 @@ import { askJev, jevMode, logAnswer } from "./jev.mjs";
 const SEND_BACK_BELOW = 0.2;
 /** Holds a file for each agent whose report was just sent back. */
 const MARKERS_FOLDER = "jev-sent-back";
-const FACTORY_AGENT = /^factory:(\w+)$/;
+const FACTORY_AGENT = /^factory:([\w-]+)$/;
 
 /**
  * @typedef {object} Check
@@ -34,8 +34,11 @@ const FOR_ALL = {
     },
 };
 
-/** @type {Record<string, Record<string, Check>>} */
-const FOR_WORKER = {
+/**
+ * By the name of the agent. A test compares them with the blueprint.
+ * @type {Record<string, Record<string, Check>>}
+ */
+export const FOR_WORKER = {
     triage: {
         reason: {
             missing: "The reason supports the verdict.",
