@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { reasonToAsk, splitCommands } from "../plugin/hooks/guard.mjs";
@@ -72,11 +75,23 @@ test("quotes keep separators inside a word", () => {
 });
 
 describe("as a hook", () => {
-    const run = (command: string) =>
-        execFileSync("node", [GUARD], {
+    const run = (command: string, script = GUARD) =>
+        execFileSync("node", [script], {
             encoding: "utf8",
             input: JSON.stringify({ cwd: "/", tool_name: "Bash", tool_input: { command } }),
         });
+
+    test("asks in a plugin folder behind a symlink", () => {
+        const folder = mkdtempSync(join(tmpdir(), "factory-link-"));
+        try {
+            const linkedPlugin = join(folder, "plugin");
+            symlinkSync(fileURLToPath(new URL("../plugin", import.meta.url)), linkedPlugin);
+            const script = join(linkedPlugin, "hooks/guard.mjs");
+            expect(run("gh release create v1", script)).toContain('"ask"');
+        } finally {
+            rmSync(folder, { recursive: true, force: true });
+        }
+    });
 
     test("answers with ask and the reason", () => {
         expect(JSON.parse(run("gh release create v1")).hookSpecificOutput).toMatchObject({
