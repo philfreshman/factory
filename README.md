@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>A software factory for Claude Code, as a plugin.</strong><br>
-  It takes a GitHub issue through triage, plan, implementation and review to a draft pull request, and stops where a human decides. An app shows how it works.
+  It takes GitHub issues, one after another, through triage, plan, implementation and review to a merged pull request, and leaves what a human decides as a question on the issue. An app shows how it works.
 </p>
 
 ## See the factory
@@ -36,17 +36,33 @@ It needs [Claude Code](https://code.claude.com), Node.js for the hook, and the [
 claude --plugin-dir <path to this repository>/plugin
 ```
 
-Set the project up once. This copies the rules to `.claude/rules/factory/`, creates two labels, and writes down how your project checks and deploys. It commits nothing, so read the changes, and bring them to your base branch on GitHub:
+Set the project up once. This copies the rules to `.claude/rules/factory/`, creates the labels, and writes down how your project checks and deploys. It commits nothing, so read the changes, and bring them to your base branch on GitHub:
 
 ```text
 /factory:init
 ```
 
-Then give it an issue in a new session:
+Then give it an issue in a new session, or several, a range, links or a milestone:
 
 ```text
 /factory:deliver 70
 ```
+
+```text
+/factory:deliver 70-85 --max 10
+```
+
+```text
+/factory:deliver milestone "Version 2"
+```
+
+**It merges by itself.** A pull request starts as a draft. Once the review has approved it, it is marked as ready, and merged when its checks are green. To merge yourself, write in the project's `CLAUDE.md` that a human merges.
+
+Before the first issue starts, it looks at all of them and asks you what is unclear. After that it doesn't wait for you: a new question goes on the issue with the label `factory:needs-discussion`, the clear part is implemented, and the loop goes on. Answer on the issue, and run `/factory:deliver` with its number again.
+
+One session can do a long queue. It only keeps the queue, and each issue gets an orchestrator with a context of its own. The state is also in `.git/factory-run.md`, so `/factory:deliver` without a number goes on after an interruption.
+
+The loop stops at every permission prompt, so allow the commands that it needs, such as `gh pr merge`, before you leave it alone.
 
 After an update of the plugin, run `/factory:init` again to refresh the rules.
 
@@ -54,11 +70,11 @@ After an update of the plugin, run `/factory:init` again to refresh the rules.
 
 After each run, Recap sorts what went wrong:
 
-- **Certain:** the cause and the fix are clear, and other changes would profit. The stage Refine proposes the fix in the same run.
+- **Certain:** the cause and the fix are clear, and other changes would profit. The stage Refine opens an issue for the fix in the same run.
 - **Uncertain:** it goes on a watch list, with what is unclear. When a second run sees it, Refine takes it up.
 - **Plain slip:** it is already fixed in the change, and recorded nowhere.
 
-Refine proposes the smallest edit that prevents the mistake, such as a check, a line in a skill or a rule, or another stage, with the evidence from the run. You decide on each proposal. It also looks back after every fifth run, and when you type `/factory:refine`.
+Refine proposes the smallest edit that prevents the mistake, such as a check, a line in a skill or a rule, or another stage, with the evidence from the run. A fix to the project is implemented and merged like any other issue. A change to the factory's rules in your project waits for your approval, and for the rest of the factory it suggests an issue in this repository. After every five implemented issues it looks back at all of them, and the next ones start when these fixes are in. You can also type `/factory:refine`.
 
 The watch list lives in the memory that Claude Code keeps for each project, so it stays on your computer.
 
@@ -66,19 +82,19 @@ The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/
 
 ## What is where
 
-| Path                             | What it holds                                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `plugin/factory.yaml`            | The blueprint: stages, who does them, and when the next one starts                                               |
-| `plugin/agents/`                 | One worker for each stage                                                                                        |
-| `plugin/skills/`                 | `init` sets up a project, `deliver` runs the blueprint, `recap` closes a run, `refine` proposes how to do better |
-| `plugin/rules/`                  | What holds in more than one stage. `init` copies them into a project                                             |
-| `plugin/hooks/`                  | Asks you before the usual commands that merge, release or push to a protected branch                             |
-| `.claude/skills/change-factory/` | Says how to change all this                                                                                      |
-| `model/`                         | Reads `plugin/` for the app and finds broken references                                                          |
-| `src/`                           | The app                                                                                                          |
+| Path                             | What it holds                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `plugin/factory.yaml`            | The blueprint: stages, who does them, and when the next one starts                                                        |
+| `plugin/agents/`                 | The orchestrator of an issue, and one worker for each of its stages                                                       |
+| `plugin/skills/`                 | `init` sets up a project, `deliver` runs the queue, `land` merges, `recap` sums up a run, `refine` finds how to do better |
+| `plugin/rules/`                  | What holds in more than one stage. `init` copies them into a project                                                      |
+| `plugin/hooks/`                  | Asks you before the usual commands that release, start a workflow or change the repository                                |
+| `.claude/skills/change-factory/` | Says how to change all this                                                                                               |
+| `model/`                         | Reads `plugin/` for the app and finds broken references                                                                   |
+| `src/`                           | The app                                                                                                                   |
 
 ## Limits
 
 - Rules and skills are instructions, which Claude can miss. The hook catches the usual commands, not every way to write them, and it doesn't know how your project deploys. `/factory:init` adds the ones it finds to `permissions.ask` in the project's `.claude/settings.json`. Check that list, and protect your branches on GitHub too.
 - The app shows only the folders and files of `plugin/` that it knows, such as `agents/` and `rules/`, so that no private file ends up in it. It doesn't show hooks in the frontmatter of an agent or a skill.
-- The app shows the factory, not its runs. For those, filter issues by the labels `factory:working` and `factory:needs-human`.
+- The app shows the factory, not its runs. For those, filter issues by the labels `factory:working`, `factory:needs-discussion` and `factory:needs-human`.
