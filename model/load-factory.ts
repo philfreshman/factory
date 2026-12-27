@@ -35,7 +35,7 @@ export async function loadFactory(root: string): Promise<Factory> {
         name: blueprint.name ?? basename(resolve(root)),
         description: blueprint.description,
         blueprintPath: BLUEPRINT_PATH,
-        foreman: blueprint.foreman,
+        coordinator: blueprint.coordinator,
         stages,
         transitions,
         definitions,

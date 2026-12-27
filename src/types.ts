@@ -86,7 +86,7 @@ export interface Factory {
     description: string;
     blueprintPath: string;
     /** The skill that runs the blueprint. */
-    foreman?: DefinitionId;
+    coordinator?: DefinitionId;
     /** Flat, in the order of the file. A nested stage follows its parent. */
     stages: Stage[];
     transitions: Transition[];

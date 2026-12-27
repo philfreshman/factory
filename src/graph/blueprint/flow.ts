@@ -48,8 +48,8 @@ function toStageNode(
         };
     }
     const nestedStages = nestedStagesText(stage, factory.stages);
-    const foreman = factory.foreman?.replace(/^\w+:/, "");
-    const data = { stage, isSelected, nestedStages, foreman };
+    const coordinator = factory.coordinator?.replace(/^\w+:/, "");
+    const data = { stage, isSelected, nestedStages, coordinator };
     return { ...toFlowNode({ ...placed, type: "stage-group", data }), ...common };
 }
 

@@ -11,7 +11,7 @@ const INDENT_REM = 1;
 
 export function OverviewPanel() {
     const factory = useFactory();
-    const { description, foreman, stages, transitions } = factory;
+    const { description, coordinator, stages, transitions } = factory;
     return (
         <SidePanel title="Overview" footer={<ChangeButton prompt={blueprintPrompt(factory)} />}>
             {description !== "" && (
@@ -19,10 +19,10 @@ export function OverviewPanel() {
                     <InlineMarkdown text={description} />
                 </p>
             )}
-            {foreman && (
+            {coordinator && (
                 <PanelSection title="Run by">
                     <div className="-mx-2">
-                        <DefinitionLink id={foreman} />
+                        <DefinitionLink id={coordinator} />
                     </div>
                 </PanelSection>
             )}

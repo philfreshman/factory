@@ -3,7 +3,7 @@
 
 name: factory
 description: Takes a GitHub issue to a reviewed draft pull request.
-foreman: deliver
+coordinator: deliver
 
 stages:
   - id: start

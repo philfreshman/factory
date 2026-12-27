@@ -7,7 +7,7 @@ import { GROUP_FOOTER_HEIGHT, GROUP_HEADER_HEIGHT } from "./sizes";
 
 export type StageNode = Node<{ stage: Stage; isSelected: boolean }, "stage">;
 export type GroupNode = Node<
-    { stage: Stage; isSelected: boolean; nestedStages: string; foreman?: string },
+    { stage: Stage; isSelected: boolean; nestedStages: string; coordinator?: string },
     "stage-group"
 >;
 
@@ -25,18 +25,18 @@ export function StageNodeView({ data: { stage, isSelected } }: NodeProps<StageNo
 }
 
 export function GroupNodeView({ data }: NodeProps<GroupNode>) {
-    const { stage, isSelected, nestedStages, foreman } = data;
+    const { stage, isSelected, nestedStages, coordinator } = data;
     return (
         <CardFrame isSelected={isSelected} className="justify-between">
             <div className="grid items-center" style={{ height: GROUP_HEADER_HEIGHT }}>
                 <CardFace icon={STAGE_ICONS.group} name={stage.name} note={nestedStages} />
             </div>
-            {foreman && (
+            {coordinator && (
                 <p
                     className="flex items-center px-3 text-[11px] text-foreground/70"
                     style={{ height: GROUP_FOOTER_HEIGHT }}
                 >
-                    <span className="truncate">Orchestrated by {foreman}</span>
+                    <span className="truncate">Orchestrated by {coordinator}</span>
                 </p>
             )}
         </CardFrame>

@@ -40,7 +40,7 @@ export function findDependencies(
 }
 
 function addStages(blueprint: Blueprint, add: AddDependency): void {
-    add(BLUEPRINT_ID, blueprint.foreman, "stage");
+    add(BLUEPRINT_ID, blueprint.coordinator, "stage");
     for (const stage of blueprint.stages) add(BLUEPRINT_ID, stage.worker, "stage");
 }
 

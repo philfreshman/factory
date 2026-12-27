@@ -65,9 +65,9 @@ interface RelationListProps {
 }
 
 export function RelationList({ of, relations }: RelationListProps) {
-    const isForeman = useFactory().foreman === of;
+    const isCoordinator = useFactory().coordinator === of;
     const reasonFor = (via: DependencyVia) =>
-        via === "stage" && isForeman ? "runs it" : VIA_TEXTS[via];
+        via === "stage" && isCoordinator ? "runs it" : VIA_TEXTS[via];
     return (
         <ul>
             {relations.map(({ id, via }) => (

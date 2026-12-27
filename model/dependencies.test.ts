@@ -8,7 +8,7 @@ describe("dependencies", () => {
     it("lists what the blueprint needs", async () => {
         const { dependencies } = await loadBlueprint(
             `
-foreman: deliver
+coordinator: deliver
 stages:
   - { id: start, kind: start }
   - { id: a, kind: work, worker: builder }

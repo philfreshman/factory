@@ -108,7 +108,7 @@ function createCard(
         return { stage, index, top, width: CARD_WIDTH, height: CARD_HEIGHT };
     }
     const nested = layoutColumn(factory, stage.id, depth + 1);
-    const bottom = factory.foreman ? GROUP_FOOTER_HEIGHT : GROUP_BOTTOM_PADDING;
+    const bottom = factory.coordinator ? GROUP_FOOTER_HEIGHT : GROUP_BOTTOM_PADDING;
     return {
         stage,
         index,

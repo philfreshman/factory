@@ -16,7 +16,7 @@ const nested = (parent: string, ids: string[]) => ids.map((id) => createStage(id
 
 /** Built like the blueprint of this repository. */
 const delivery = createFactory({
-    foreman: "skill:deliver",
+    coordinator: "skill:deliver",
     stages: [
         createStage("start", { kind: "start", integrations: ["claude-code", "github"] }),
         createStage("delivery", { kind: "group" }),
