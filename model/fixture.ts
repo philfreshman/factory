@@ -4,6 +4,7 @@ import type { Factory } from "../src/types.ts";
 export const fixture: Factory = {
     name: "sample",
     description: "A sample factory.",
+    jev: "Jev looks at everything.",
     blueprintPath: "plugin/factory.yaml",
     coordinator: "skill:deliver",
     stages: [
@@ -33,6 +34,7 @@ export const fixture: Factory = {
             worker: "agent:builder",
             color: "pink",
             summary: "Builds it.",
+            jev: "Jev checks the report.",
             inputs: ["A plan."],
             outputs: ["A branch."],
             integrations: [],

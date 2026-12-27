@@ -109,6 +109,24 @@ describe("reading the blueprint", () => {
     });
 });
 
+describe("texts about Jev", () => {
+    it("reads them from the blueprint and from a stage", async () => {
+        const factory = await loadBlueprint(`
+jev: Jev looks at everything.
+stages:
+  - { id: start, kind: start, jev: Jev looks at the start. }
+  - { id: end, kind: end }
+transitions:
+  - { from: start, to: end }
+`);
+        expect(factory.jev).toBe("Jev looks at everything.");
+        expect(factory.stages.map((stage) => stage.jev)).toEqual([
+            "Jev looks at the start.",
+            undefined,
+        ]);
+    });
+});
+
 describe("problems of the blueprint", () => {
     it("reports a missing blueprint and still loads the rest", async () => {
         const factory = await loadFactory(await createRepository(AGENT));

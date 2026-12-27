@@ -9,6 +9,8 @@ export interface Stage {
     name: string;
     kind: StageKind;
     summary: string;
+    /** What is different here in a project that uses Jev. */
+    jev?: string;
     /** The stage this one is nested in. */
     parent?: string;
     /** The definition that does the work: an agent or a skill. For a group, the one that runs it. */
@@ -84,6 +86,8 @@ export interface Problem {
 export interface Factory {
     name: string;
     description: string;
+    /** What is different in a project that uses Jev. */
+    jev?: string;
     blueprintPath: string;
     /** The skill that runs the blueprint. */
     coordinator?: DefinitionId;

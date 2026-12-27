@@ -34,6 +34,7 @@ export async function loadFactory(root: string): Promise<Factory> {
     return {
         name: blueprint.name ?? basename(resolve(root)),
         description: blueprint.description,
+        jev: blueprint.jev,
         blueprintPath: BLUEPRINT_PATH,
         coordinator: blueprint.coordinator,
         stages,

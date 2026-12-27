@@ -15,6 +15,7 @@ import { readYamlFields } from "./yaml.ts";
 export interface Blueprint {
     name?: string;
     description: string;
+    jev?: string;
     coordinator?: DefinitionId;
     stages: Stage[];
     transitions: Transition[];
@@ -35,6 +36,7 @@ export function readBlueprint(file: FactoryFile | undefined, report: Report): Bl
     return {
         name: toOptionalText(fields.name),
         description: toText(fields.description),
+        jev: toOptionalText(fields.jev),
         coordinator: definitionId("skill", fields.coordinator),
         stages,
         transitions,
@@ -71,6 +73,7 @@ function readStage(id: string, fields: Fields, parent: string | undefined, repor
         name: toOptionalText(fields.name) ?? id,
         kind: readKind(id, fields, report),
         summary: toText(fields.summary),
+        jev: toOptionalText(fields.jev),
         parent,
         worker: definitionId("agent", fields.worker) ?? definitionId("skill", fields.skill),
         color: readColor(id, fields.color, report),
