@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { DefinitionId, Factory } from "../types";
 import { GraphCanvas } from "./canvas/graph-canvas";
+import { rememberedView } from "./canvas/remembered-view";
 import { DefinitionNodeView, HeadingNodeView } from "./dependencies/definition-node";
 import { DependencyEdgeView } from "./dependencies/dependency-edge";
 import { toGraph } from "./dependencies/flow";
@@ -12,6 +13,7 @@ export interface DependencyGraphProps {
     onSelect: (id: DefinitionId | null) => void;
 }
 
+const REMEMBERED_VIEW = rememberedView("factory-dependencies-view");
 const NODE_TYPES = { definition: DefinitionNodeView, heading: HeadingNodeView };
 const EDGE_TYPES = { dependency: DependencyEdgeView };
 
@@ -30,6 +32,7 @@ export function DependencyGraph({ factory, selected, onSelect }: DependencyGraph
     return (
         <GraphCanvas
             label={`Dependencies of ${factory.name}`}
+            rememberedView={REMEMBERED_VIEW}
             nodes={nodes}
             edges={edges}
             nodeTypes={NODE_TYPES}
