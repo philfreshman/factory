@@ -1,17 +1,17 @@
 ---
 name: refine
-description: Propose the smallest lasting fix for each certain or repeated mistake of the factory runs. Use at the refine stage of a run, or when the human asks for a retrospective of the factory.
+description: Open an issue with the smallest lasting fix for each certain or repeated mistake of the factory runs. Use at the refine and batch refine stages, or when the human asks for a retrospective of the factory.
 ---
 
 # Refine
 
-You improve the **environment** that the agents work in, so that the next runs go better: checks, docs, standards and the factory itself. The code of the project is not your subject. Follow `.claude/rules/factory/reports.md`.
+You improve the **environment** that the agents work in, so that the next runs go better: checks, docs, standards and the factory itself. The code of the project is not your subject. Follow `.claude/rules/factory/human-gates.md`, `.claude/rules/factory/reports.md` and `.claude/rules/factory/trust.md`.
 
 ## 1. Collect
 
-Take the certain findings that Recap reported. Read the watch list (`${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` says where it is) and the reports of the runs in this session. For a finding from an earlier session, read its issue and pull request again.
+Take the certain findings that Recap reported. Look at the open issues with `factory:refinement` too, so that you don't propose anything twice. Read the watch list (`${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` says where it is) and the reports of the runs in this session. For a finding from an earlier session, read its issue and pull request again.
 
-If five runs have ended since the last refine, or the human asked for a retrospective, also look for what no single run shows:
+At the stage Batch refine, or if the human asked for a retrospective, also look for what no single run shows:
 
 - **Finding the way:** what did several agents search for? A pointer in `CLAUDE.md` or the docs may be missing.
 - **Checks:** which mistake could a machine have caught? See first whether that check exists and is only not running. A project whose lint, types and tests run neither before a commit nor in CI is a finding of its own.
@@ -33,19 +33,23 @@ For each one choose the first fix that works, and the smallest edit that does it
 4. **A change to the factory,** if it helps in every project: a line in a skill, an agent or a rule, or a stage in `${CLAUDE_PLUGIN_ROOT}/factory.yaml`.
 5. **Taking something out,** if an instruction causes the trouble.
 
-## 3. Let the human decide
+## 3. Open the issues
 
-Show the proposals, the worst first. Each has the finding, its evidence, the exact text or check, and the file it goes into. The human accepts, drops or postpones each one.
+Each proposal becomes an issue in this project with the label `factory:refinement`. It starts with the line `<!-- factory -->`. It has the finding, its evidence, the exact text or check, the file it goes into, and a "Done when".
 
-- **Accepted, in this project:** open an issue with it, so that it goes through the factory like any other change.
-- **Accepted, in the factory:** make it in the factory's own repository with the skill `/change-factory`. If you are in another project, give the human the prompt for a session there.
+- **It changes the project,** such as a check, a doc or the coding standards: nothing else to do. It goes through the factory like any other issue, and is reviewed and merged there.
+- **It touches what guards the human gates,** such as `.claude/settings.json`, a workflow that deploys, what `CLAUDE.md` says about merging, or a check that gets looser: also set `factory:needs-discussion`, and ask the human in the issue whether they accept it.
+- **It changes the project's copy of the factory's rules** in `.claude/rules/factory/`: also set `factory:needs-discussion`, and ask the human in the issue whether they accept it. Once they have, `/factory:deliver` makes the change like any other. `/factory:init` shows it as a difference later, and keeps it if they say so.
+- **It changes another part of the factory,** such as a skill, an agent or the blueprint, which only its own repository can do, or a rule that would help in every project: also set `factory:needs-discussion`, and suggest in the issue to report it to the factory. Put the finished text for that in, with the command `gh issue create --repo <repository>`. `repository` in `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` says where. That repository may be public, so leave out the names, code and data of this project. Send it only if the human says so.
+
+Never wait for the answer. If the human asked for this retrospective in the chat, show them the proposals there first, and open issues only for the ones they accept.
 
 ## 4. Update the list
 
-Give every finding that you proposed an entry with its new state: `accepted`, `declined` or `postponed`. Then:
+Give every finding that you proposed an entry with the state `proposed` and its issue. For a proposal from an earlier run, look at its issue: the human's answer, or a merged change, gives the entry its next state. Then:
 
-- Take out `accepted` entries whose change is in.
+- Take out `proposed` and `accepted` entries whose change is in.
 - Take out `watching` and `postponed` entries that the last twenty runs haven't seen.
-- Write the number of the current run behind "last refine after run".
+- Write the number of the current run behind "last refine after run", if this was a batch refine or a retrospective.
 
 Done when each entry has a state from `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` that is true.

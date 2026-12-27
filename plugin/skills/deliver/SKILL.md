@@ -1,43 +1,65 @@
 ---
 name: deliver
-description: Take a GitHub issue through the factory to a reviewed draft pull request.
-argument-hint: <issue or pull request>
+description: Take GitHub issues through the factory, one after another, to merged pull requests.
+argument-hint: <issues, a range such as 12-20, links, or a milestone> [--max <number>]
 disable-model-invocation: true
 ---
 
 # Deliver $ARGUMENTS
 
-You are the **foreman**. You run the stages of `${CLAUDE_PLUGIN_ROOT}/factory.yaml` and choose the way between them. The workers do the work: you read their reports, not their code. Follow `.claude/rules/factory/human-gates.md` and `.claude/rules/factory/reports.md`.
+You are the **coordinator**. You run the outer stages of `${CLAUDE_PLUGIN_ROOT}/factory.yaml` and keep the queue. For each issue you start an orchestrator, who does the stages inside Delivery. You read the orchestrator's report, not the code or the reports of the workers, so that your context lasts for the whole queue. Follow `.claude/rules/factory/human-gates.md`, `.claude/rules/factory/trust.md` and `.claude/rules/factory/reports.md`.
 
-## 1. Start
+## 1. Build the queue
 
-1. Compare `ls .claude/rules/factory` with `ls "${CLAUDE_PLUGIN_ROOT}/rules"`. If the project lacks one of these rules, stop and tell the human to run `/factory:init` first, because every stage follows them.
+1. Compare the rules with `diff -r "${CLAUDE_PLUGIN_ROOT}/rules" .claude/rules/factory`, because every stage follows the project's copy. If one is missing, stop and tell the human to run `/factory:init` first. If one is different, show how, and ask whether it is meant to be: an old copy may contradict the stages, for example about who merges. If it is, write the difference into the notes of the run, and don't ask about the same one again.
 2. Read `${CLAUDE_PLUGIN_ROOT}/factory.yaml`. It alone says which stages exist, who works in them, and when each transition is taken.
-3. Read the request with `gh issue view` or `gh pr view`, with its comments. Without a number, ask which issue it is.
-4. Look for an earlier run: a branch or pull request that names the issue, or a label from the table below. Continue its work instead of starting again. If somebody else made it, or `factory:working` is set and you can't tell whether that run is still going on, ask before you go on.
-5. Set the label `factory:working`, and "In Progress" if the project has a board that you can change.
+3. Find the notes of the run: `factory-run.md` in the memory folder that your instructions name, beside the watch list. No commit picks it up there. If memory is turned off, keep them in a temporary folder, and tell the human that a new session can't continue this run. If the notes show a run that hasn't ended, and the request is empty or the same, go on from there. If the request is another one, ask which of the two you should do.
+4. Turn the request into a list of open issues:
+   - **Numbers or links:** as they are. A pull request that needs changes is allowed too.
+   - **A range:** every open issue in it. Leave out closed ones and pull requests.
+   - **A milestone,** by name or link: `gh issue list --milestone "<title>" --state open --limit 1000`.
+   - **Nothing:** ask what to deliver.
+5. `--max <number>`, or the same in words, ends the run after that many implemented issues. Without it there is no maximum. Refinement issues don't count.
+6. Write the notes: the request, the maximum, the queue, the result of each issue, how many were implemented in all and since the last batch refine, the refinement issues you set aside, and the differences in the rules that the human wants. Update them after every step. They, not your memory of the conversation, say where the run is, because a long conversation gets compacted.
 
-| Label                 | Meaning                                                               |
-| --------------------- | --------------------------------------------------------------------- |
-| `factory:working`     | A run is going on.                                                    |
-| `factory:needs-human` | It waits for a human: a gate, a blocker or the finished pull request. |
+## 2. Clarify before the loop starts
 
-An issue has at most one of them. Create a missing label with `gh label create`.
+1. Run the stage Clarify: one `factory:triage` for each issue, at most five at the same time.
+2. Order the queue so that an issue comes after the ones it depends on. An issue that is blocked only by another one in the queue isn't blocked.
+3. Collect what the human has to settle:
+   - the open questions of each issue, with a recommendation
+   - an issue whose text can be read in two ways, or that contradicts another one in the queue
+   - an issue with `factory:working`, if you can't tell whether that run is still going on
+   - an issue whose author's words don't count by `.claude/rules/factory/trust.md`: show what it asks for, and ask whether to do it
+4. Show the human the queue in its order, one line for each issue. Ask the questions one at a time. If there are none, go on without waiting.
+5. Write each answer as a comment on its issue, starting with "Answer from the chat:", because the orchestrator reads the issue and not this chat. What the human wants to leave open goes on the issue as a question with `factory:needs-discussion`. If nothing of the issue is left to do, take it out of the queue.
 
-## 2. Walk the stages
+From here on, wait for the human only where the blueprint has a `gate`.
 
-Repeat until you reach the end of the blueprint:
+## 3. Work through the queue
 
-1. **Run the worker** of the stage. An agent runs as the subagent `factory:<worker>`, a skill with the Skill tool as `factory:<skill>`. Give it the `inputs` that the stage lists, in full and word for word, and nothing else. A pull request without an issue takes the place of the issue. What you leave out on purpose, such as the implementer's own account for the reviewer, keeps its eyes fresh.
-2. **Check the report** against the `outputs` of the stage. If something is missing, ask the same worker for it.
-3. **Take the transition** whose `when` fits the report. Tell the human in one line where it goes and why. If none fits, ask the human.
-   - `gate`: set `factory:needs-human`, show the human what they decide on, and wait for the answer in the chat. Then set `factory:working` again. If they want changes, send them to the same worker and ask again.
-   - `limit`: count how often you took this transition in this run. Once the limit is reached, take the way to the end with the open findings.
+One issue at a time, because each one starts from the base branch with the ones before it merged.
 
-Going back to a stage continues the same worker with SendMessage, so that it keeps its worktree and what it knows. If it is gone, start a new one with the name of the branch. The reviewer is the exception: every round gets a new one, with the findings of the round before and the answer to each.
+1. **Start an orchestrator:** a new subagent `factory:orchestrator` for each issue. Give it the number or URL, and the path of the watch list, which only you can see. `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` says where it is.
+2. **Check its report** against the `outputs` of Delivery, and the result against GitHub: `gh pr view <number> --json state,mergedAt`. An orchestrator that waits for checks in the background can look finished: a notice that it has not reported yet, or that it still has work of its own, means that you wait for the next one. Never let two work on one issue. If it has ended for certain without a report, start a new one for the same issue, once. If that one stops too, set `factory:needs-human` with a comment that says how far it got.
+3. **Tell the human** the result in one line. If something waits for them, also send a notification if you have a tool for it, such as PushNotification. Don't wait for the answer.
+4. **Update the notes.** `merged`, `partly merged` and `ready` count as implemented. Put the refinement issues that the orchestrator opened aside until the next batch refine, except those that wait for the human.
+5. **Take the transition** whose `when` fits. Once the maximum is reached, only refinement issues may still start.
 
-## 3. End
+Before you take the way to the end:
 
-1. Set `factory:needs-human`.
-2. Remove the worktrees of this run, after `git status` and `git log origin/<branch>..HEAD` show in each that nothing is left in it.
-3. Tell the human: the result, the link to the pull request, what they need to check by hand, and what they need to decide.
+- Put the refinement issues that you set aside into the queue.
+- Look once more at the issues that wait for an answer. If there is an answer that counts since then, put the issue back, unless the maximum is reached.
+
+If the same fault stopped three issues in a row, such as a login that has expired or a base branch that is red, end the run and say so: the next ones would meet it too. Waiting for a human to merge or to answer is no fault.
+
+## 4. After every five issues
+
+1. Run the skills of the stages Batch recap and Batch refine yourself, with the Skill tool.
+2. Put the refinement issues to the front of the queue: the ones you set aside and the new ones, except those that wait for the human. They skip Clarify. The next issue of the request starts only when each of them is merged or waits for a human.
+3. Set the number of issues since the last batch refine to 0 in the notes.
+
+## 5. End
+
+1. Mark the run as ended in the notes.
+2. Tell the human: what is merged and what waits for them to merge it, with links, what they need to check by hand, and every question that is still open, with the link to its issue. `/factory:deliver <number>` goes on with an issue once it is answered.

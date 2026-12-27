@@ -37,11 +37,16 @@ Done when the same command prints nothing, or `.worktreeinclude` has the line.
 
 ## 3. Create the labels
 
-`gh label list --search factory:` shows which exist. Create `factory:working` and `factory:needs-human` if they are missing, with the meaning from the table in `${CLAUDE_PLUGIN_ROOT}/skills/deliver/SKILL.md` as description.
+`gh label list --search factory:` shows which exist. Create the missing ones from the table in `${CLAUDE_PLUGIN_ROOT}/skills/deliver/labels.md`, with a short form of the meaning as description. GitHub takes at most 100 characters.
 
 ## 4. Ask before a deploy or a release
 
-The guard hook knows the usual commands of `git` and `gh`, but not how this project deploys. Look for commands that deploy, publish, release or change a live system: in the scripts of the package, a `Makefile`, the CI workflows and the docs. Add each one to `permissions.ask` in `.claude/settings.json`, the way a person types it, such as `Bash(npm run deploy *)`. Keep everything else in that file. If there are none, change nothing.
+The guard hook knows the usual commands of `gh`, but not how this project deploys. Look for commands that deploy, publish, release or change a live system: in the scripts of the package, a `Makefile`, the CI workflows and the docs. Add each one to `permissions.ask` in `.claude/settings.json`, the way a person types it, such as `Bash(npm run deploy *)`. Keep everything else in that file. If there are none, change nothing.
+
+The factory merges its pull requests itself, once the review has approved them and the checks are green. A deploy or a release stays with the human, also when a merge sets it off. So find out whether a merge into the base branch does that: in the workflows, in `gh api repos/{owner}/{repo}/deployments`, and from files of hosting services such as `vercel.json`, `netlify.toml` or `wrangler.jsonc`. Ask the human if it isn't clear, because an app on GitHub can deploy without leaving a trace in the repository.
+
+- **It deploys or releases:** write into the project's `CLAUDE.md` that a human merges, and why.
+- **It doesn't, but no check runs on pull requests:** tell the human that only the review and the project's own checks stand before a merge, and ask whether the factory may merge. If not, write into `CLAUDE.md` that a human merges.
 
 ## 5. Tell the workers about the project
 

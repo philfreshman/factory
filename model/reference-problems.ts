@@ -16,9 +16,9 @@ export function reportUnknownWorkers(
     report: Report,
 ): void {
     const known = idsOf(definitions);
-    const { foreman, stages } = blueprint;
-    if (foreman && !known.has(foreman)) {
-        report(BLUEPRINT_PATH, `The foreman is ${describeMissing(foreman)}`);
+    const { coordinator, stages } = blueprint;
+    if (coordinator && !known.has(coordinator)) {
+        report(BLUEPRINT_PATH, `The coordinator is ${describeMissing(coordinator)}`);
     }
     for (const { id, worker } of stages) {
         if (!worker || known.has(worker)) continue;

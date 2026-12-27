@@ -1,6 +1,6 @@
 # Working on the factory
 
-`plugin/` is the product, a Claude Code plugin: the blueprint, rules, agents, skills and hooks that take an issue to a reviewed draft pull request. The app around it only shows them. `.claude/` only holds what helps to develop the factory, so the factory itself isn't active in this repository.
+`plugin/` is the product, a Claude Code plugin: the blueprint, rules, agents, skills and hooks that take issues, one after another, to reviewed and merged pull requests. The app around it only shows them. `.claude/` only holds what helps to develop the factory, so the factory itself isn't active in this repository.
 
 - **The factory:** before you change anything in `plugin/`, use the skill `change-factory`.
 - **The app never writes.** No editing, no saving, no server besides Vite. Changes are asked for in a session, and the open app updates by itself.

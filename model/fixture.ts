@@ -5,7 +5,7 @@ export const fixture: Factory = {
     name: "sample",
     description: "A sample factory.",
     blueprintPath: "plugin/factory.yaml",
-    foreman: "skill:deliver",
+    coordinator: "skill:deliver",
     stages: [
         {
             id: "start",

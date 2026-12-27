@@ -7,7 +7,7 @@ const AGENT = { "plugin/agents/triage.md": markdown("triage") };
 const NESTED_BLUEPRINT = `
 name: sample
 description: A sample.
-foreman: deliver
+coordinator: deliver
 stages:
   - id: start
     name: Start
@@ -72,7 +72,7 @@ describe("reading the blueprint", () => {
             name: "sample",
             description: "A sample.",
             blueprintPath: "plugin/factory.yaml",
-            foreman: "skill:deliver",
+            coordinator: "skill:deliver",
             problems: [],
         });
         expect(factory.stages.map(({ id, parent, worker }) => ({ id, parent, worker }))).toEqual([
@@ -179,10 +179,10 @@ describe("problems of the blueprint", () => {
         expect(factory.problems[0]?.message).toContain("`start->nowhere` has an unknown stage");
     });
 
-    it("reports an unknown foreman", async () => {
-        const messages = await messagesOf(`foreman: nobody\n${blueprintWith("", "")}`);
+    it("reports an unknown coordinator", async () => {
+        const messages = await messagesOf(`coordinator: nobody\n${blueprintWith("", "")}`);
 
-        expect(messages[0]).toContain("The foreman is the skill `nobody`");
+        expect(messages[0]).toContain("The coordinator is the skill `nobody`");
     });
 });
 

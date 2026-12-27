@@ -59,10 +59,10 @@ export function layoutDependencies(factory: Factory): DependencyLayout {
 }
 
 /** What runs the factory comes first, so that a cycle starts with it. */
-function idsInOrder({ foreman, definitions }: Factory): string[] {
+function idsInOrder({ coordinator, definitions }: Factory): string[] {
     const ids = definitions.map(({ id }) => id);
-    const first = ids.filter((id) => id === foreman);
-    return [...first, BLUEPRINT_ID, ...ids.filter((id) => id !== foreman)];
+    const first = ids.filter((id) => id === coordinator);
+    return [...first, BLUEPRINT_ID, ...ids.filter((id) => id !== coordinator)];
 }
 
 function usableDependencies(ids: string[], dependencies: Dependency[]): Dependency[] {

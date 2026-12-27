@@ -9,15 +9,16 @@ The factory is a Claude Code plugin in `plugin/`, and the app only shows it. Eve
 
 ## Where it belongs
 
-| What changes                                       | Where                                                    |
-| -------------------------------------------------- | -------------------------------------------------------- |
-| Which stages exist, who does them, what comes next | `plugin/factory.yaml`                                    |
-| How the foreman runs any blueprint                 | `plugin/skills/deliver/`                                 |
-| How one stage does its work, and what it hands on  | `plugin/agents/<worker>.md`                              |
-| What holds in more than one stage                  | `plugin/rules/<topic>.md`                                |
-| What must hold even if an agent forgets it         | `plugin/hooks/`, registered in `plugin/hooks/hooks.json` |
-| How a project gets ready for the factory           | `plugin/skills/init/`                                    |
-| What is true for one project only                  | that project's `CLAUDE.md`                               |
+| What changes                                            | Where                                                    |
+| ------------------------------------------------------- | -------------------------------------------------------- |
+| Which stages exist, who does them, what comes next      | `plugin/factory.yaml`                                    |
+| How the coordinator runs the queue of issues            | `plugin/skills/deliver/`                                 |
+| How the orchestrator takes one issue through the stages | `plugin/agents/orchestrator.md`                          |
+| How one stage does its work, and what it hands on       | `plugin/agents/<worker>.md`                              |
+| What holds in more than one stage                       | `plugin/rules/<topic>.md`                                |
+| What must hold even if an agent forgets it              | `plugin/hooks/`, registered in `plugin/hooks/hooks.json` |
+| How a project gets ready for the factory                | `plugin/skills/init/`                                    |
+| What is true for one project only                       | that project's `CLAUDE.md`                               |
 
 Say each thing in one place, and point to it from the others. The plugin runs in other projects, where the paths of this repository don't exist, so write what is true there:
 

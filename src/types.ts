@@ -11,7 +11,7 @@ export interface Stage {
     summary: string;
     /** The stage this one is nested in. */
     parent?: string;
-    /** The definition that does the work: an agent or a skill. */
+    /** The definition that does the work: an agent or a skill. For a group, the one that runs it. */
     worker?: DefinitionId;
     color?: StageColor;
     inputs: string[];
@@ -86,7 +86,7 @@ export interface Factory {
     description: string;
     blueprintPath: string;
     /** The skill that runs the blueprint. */
-    foreman?: DefinitionId;
+    coordinator?: DefinitionId;
     /** Flat, in the order of the file. A nested stage follows its parent. */
     stages: Stage[];
     transitions: Transition[];

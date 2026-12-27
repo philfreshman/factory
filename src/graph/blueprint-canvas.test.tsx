@@ -62,5 +62,16 @@ it("names gates and limits, and says who runs a group", () => {
     expect(screen.getByText("max 3")).toBeDefined();
     expect(screen.getByText(/^At most 3 times in one run/)).toBeDefined();
     expect(screen.getByText("2 nested stages")).toBeDefined();
-    expect(screen.getByText("Orchestrated by deliver")).toBeDefined();
+    expect(screen.getByText("Run by deliver")).toBeDefined();
+});
+
+it("says that a group with a worker of its own is run by it", () => {
+    const stages = fixture.stages.map((entry) =>
+        entry.id === "delivery" ? { ...entry, worker: "agent:builder" as const } : entry,
+    );
+    render(
+        <BlueprintCanvas factory={{ ...fixture, stages }} selection={null} onSelect={() => {}} />,
+    );
+    expect(screen.getByText("Run by builder")).toBeDefined();
+    expect(screen.queryByText("Run by deliver")).toBeNull();
 });

@@ -219,6 +219,13 @@ describe("definitions", () => {
         );
     });
 
+    it("says that the coordinator runs the blueprint", () => {
+        const runsIt = { from: "blueprint", to: "skill:deliver", via: ["stage"] } as const;
+        const dependencies = [{ ...runsIt, via: [...runsIt.via] }];
+        open("#/skills/deliver", { ...fixture, dependencies });
+        expect(screen.getByText("runs it")).toBeDefined();
+    });
+
     it("turns the path of a definition in the text into a link to it", () => {
         open("#/agents/builder");
         expect(linkIn(within(screen.getByRole("tabpanel")), ".claude/rules/factory/code.md")).toBe(
