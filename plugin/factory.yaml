@@ -1,6 +1,6 @@
 # The blueprint: which stages a request goes through, who does each one, and what decides the next.
 # The skill `deliver` follows the outer stages of this file, the agent `orchestrator` the ones inside Delivery, and the app draws it. Say a thing about the flow only here.
-# `jev` says what the hooks add if the project uses Jev. The app shows it, and no agent does anything for it.
+# `jev` says what the hooks add if the project uses Jev. The app shows it, and no agent does anything for it. What Jev is asked stands only in the hooks.
 
 name: factory
 description: Takes GitHub issues, one after another, to reviewed and merged pull requests.
@@ -20,7 +20,7 @@ stages:
     worker: triage
     color: blue
     summary: Looks at every issue before the first one starts, so that the human can settle what is unclear in one go.
-    jev: Jev checks that the report says how its claims were checked and that the reason supports the verdict, and sends it back once if not.
+    jev: Jev checks the report, and the hook `jev-report` sends it back once if something is missing.
     inputs:
       - One issue with its comments and linked issues. Each issue gets a triage of its own.
     outputs:
@@ -48,7 +48,7 @@ stages:
         worker: triage
         color: blue
         summary: Finds out whether the work can start on the code as it is now, how big it is, and which code it touches.
-        jev: Jev checks that the report says how its claims were checked and that the reason supports the verdict, and sends it back once if not.
+        jev: Jev checks the report, and the hook `jev-report` sends it back once if something is missing.
         inputs:
           - The issue with its comments and linked issues.
         outputs:
@@ -60,7 +60,7 @@ stages:
         worker: planner
         color: orange
         summary: Writes a short plan with acceptance criteria and answers what the issue left open.
-        jev: Jev checks that the plan says how its claims were checked and how to prove each step, and sends it back once if not.
+        jev: Jev checks the report, and the hook `jev-report` sends it back once if something is missing.
         inputs:
           - The issue and the report of triage.
         outputs:
@@ -72,7 +72,7 @@ stages:
         worker: implementer
         color: pink
         summary: Makes the change in its own worktree, with tests, and opens or updates the draft pull request.
-        jev: Jev checks that the report says how its claims were checked and shows the results of the project's checks, and sends it back once if not.
+        jev: Jev checks the report, and the hook `jev-report` sends it back once if something is missing.
         inputs:
           - The issue, and the report of triage.
           - The plan, if there is one, and the open questions, whose parts stay out of the change.
@@ -87,7 +87,7 @@ stages:
         worker: reviewer
         color: purple
         summary: Holds the change against the issue and the project's standards, without having seen how it was made.
-        jev: Jev checks that the report says how its claims were checked, that each finding says what goes wrong with which input, and that the findings support the verdict. It sends the report back once if not.
+        jev: Jev checks the report, and the hook `jev-report` sends it back once if something is missing.
         inputs:
           - The issue, the name of the branch, and the open questions, whose parts are left out on purpose.
           - From the second round on, the findings of the round before, each with the implementer's answer. Nothing else from the implementer's own account.
@@ -100,7 +100,7 @@ stages:
         skill: recap
         color: green
         summary: Writes down what happened, and sorts the findings of the run into certain, uncertain and plain slips.
-        jev: Jev compares a new entry on the watch list with the older ones, and gives a hint if two may be the same.
+        jev: Jev looks for older entries about the same finding, and the hook `jev-watch-list` gives a hint.
         inputs:
           - The reports of every stage.
           - The path of the watch list.
@@ -115,7 +115,7 @@ stages:
         skill: refine
         color: teal
         summary: Opens an issue for the smallest change to the project or the factory that prevents what went wrong.
-        jev: Jev compares a new entry on the watch list with the older ones, and gives a hint if two may be the same.
+        jev: Jev looks for older entries about the same finding, and the hook `jev-watch-list` gives a hint.
         inputs:
           - The certain findings of this run.
           - The path of the watch list.
@@ -156,7 +156,7 @@ stages:
     skill: refine
     color: teal
     summary: Looks for what no single run shows. The next issues wait until its refinements are merged.
-    jev: Jev compares a new entry on the watch list with the older ones, and gives a hint if two may be the same.
+    jev: Jev looks for older entries about the same finding, and the hook `jev-watch-list` gives a hint.
     inputs:
       - The findings of the batch recap.
       - The watch list, and the refinement issues that are still open.
