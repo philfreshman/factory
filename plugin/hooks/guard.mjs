@@ -2,6 +2,7 @@
 // deleting a repository, changing its settings or going around them. It catches mistakes, and a command can be written so
 // that it slips through, so protect the branches on GitHub as well.
 
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const GH_OPTIONS_WITH_VALUE = new Set(["-R", "--repo", "--hostname"]);
@@ -158,4 +159,17 @@ async function main() {
     process.stdout.write(JSON.stringify(answer));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+/**
+ * Whether Node.js was started with this file, and not a test that imports it. Node.js resolves symlinks
+ * in the URL of a module but not in `argv`, so without `realpathSync` the guard would do nothing in a
+ * linked folder, without an error.
+ */
+function isStartedDirectly() {
+    const script = process.argv[1];
+    return (
+        script !== undefined &&
+        realpathSync(script) === realpathSync(fileURLToPath(import.meta.url))
+    );
+}
+
+if (isStartedDirectly()) await main();
