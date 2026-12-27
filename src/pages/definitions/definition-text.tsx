@@ -21,7 +21,10 @@ export function DefinitionText({ definition, source }: DefinitionTextProps) {
     }
     return (
         <Tabs defaultValue="text" className="min-w-0 gap-4">
-            <TabsList aria-label="Show as" className="group-data-horizontal/tabs:h-9">
+            <TabsList
+                aria-label="Show as"
+                className="group-data-horizontal/tabs:h-9 pointer-coarse:group-data-horizontal/tabs:h-fit"
+            >
                 <TabsTrigger value="text" className={ACTIVE_TAB}>
                     Text
                 </TabsTrigger>

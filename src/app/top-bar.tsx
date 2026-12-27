@@ -16,7 +16,8 @@ import { addressOf, HOME } from "@/lib/routes";
 export function TopBar({ crumbs }: { crumbs: Crumb[] }) {
     return (
         <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
-            <SidebarTrigger />
+            {/* On a touch screen it grows into the space around it, and not into the name of the page. */}
+            <SidebarTrigger className="pointer-coarse:-mx-2" />
             <Breadcrumb className="min-w-0 flex-1">
                 <BreadcrumbList className="flex-nowrap">
                     <CrumbTrail crumbs={crumbs} />
@@ -37,7 +38,7 @@ function CrumbTrail({ crumbs }: { crumbs: Crumb[] }) {
                     <BreadcrumbItem className="shrink-0">
                         <BreadcrumbLink
                             href={address}
-                            className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                            className="rounded-sm pointer-coarse:py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                         >
                             {label}
                         </BreadcrumbLink>

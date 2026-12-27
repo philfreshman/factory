@@ -104,7 +104,7 @@ function SidebarEntry({ entry, isActive }: { entry: Entry; isActive: boolean }) 
             <SidebarMenuButton
                 isActive={isActive}
                 tooltip={label}
-                className="h-9 gap-2.5 data-active:bg-accent data-active:text-accent-foreground"
+                className="h-9 gap-2.5 pointer-coarse:min-h-touch data-active:bg-accent data-active:text-accent-foreground"
                 render={
                     <a
                         href={addressOf(route)}
@@ -117,7 +117,7 @@ function SidebarEntry({ entry, isActive }: { entry: Entry; isActive: boolean }) 
                 }
             />
             {count !== undefined && (
-                <SidebarMenuBadge className="right-2 peer-data-active/menu-button:text-accent-foreground peer-data-[size=default]/menu-button:top-2">
+                <SidebarMenuBadge className="right-2 peer-data-active/menu-button:text-accent-foreground peer-data-[size=default]/menu-button:top-2 pointer-coarse:peer-data-[size=default]/menu-button:top-3">
                     {count}
                 </SidebarMenuBadge>
             )}

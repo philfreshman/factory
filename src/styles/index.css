@@ -8,6 +8,8 @@
 @theme {
     /* A tenth less than by default, so that the larger root size enlarges the text but not the gaps. */
     --spacing: 0.225rem;
+    /* The smallest size of a control on a touch screen, as a fingertip is less precise than a mouse. */
+    --spacing-touch: 44px;
 }
 
 @theme inline {
@@ -167,5 +169,11 @@
         @apply font-sans;
         /* All text is in rem, so this makes it larger everywhere at once. */
         font-size: 112.5%;
+    }
+    @media (pointer: coarse) {
+        button {
+            min-block-size: var(--spacing-touch);
+            min-inline-size: var(--spacing-touch);
+        }
     }
 }
