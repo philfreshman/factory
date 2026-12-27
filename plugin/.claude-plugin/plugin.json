@@ -2,5 +2,6 @@
     "name": "factory",
     "version": "0.1.0",
     "description": "Takes GitHub issues, one after another, to reviewed and merged pull requests, and leaves what a human decides as a question on the issue.",
-    "repository": "https://github.com/philfreshman/factory"
+    "repository": "https://github.com/philfreshman/factory",
+    "types": "./types/index.d.ts"
 }

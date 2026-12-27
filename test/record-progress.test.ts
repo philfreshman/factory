@@ -1,0 +1,220 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { findResult, formatTime, readNotes } from "../plugin/hooks/record-progress.mjs";
+
+const HOOK = fileURLToPath(new URL("../plugin/hooks/record-progress.mjs", import.meta.url));
+const SESSION = "02a71ff6";
+const ISSUE = "https://github.com/owner/repo/issues/64";
+const ISSUE_LINE = `Issue: ${ISSUE}`;
+const ORCHESTRATOR = { agent_id: "a1", agent_type: "factory:orchestrator" };
+
+let home: string;
+beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "factory-progress-"));
+});
+afterEach(() => rmSync(home, { recursive: true }));
+
+function run(input: string) {
+    return spawnSync("node", [HOOK], {
+        encoding: "utf8",
+        input,
+        env: { ...process.env, HOME: home, USERPROFILE: home },
+    });
+}
+
+function send(input: object): void {
+    const base = { session_id: SESSION, transcript_path: join(home, `${SESSION}.jsonl`) };
+    const { status, stdout, stderr } = run(JSON.stringify({ ...base, ...input }));
+    expect({ status, stdout, stderr }).toEqual({ status: 0, stdout: "", stderr: "" });
+}
+
+function callTool(tool_name: string, tool_input: object, caller: object = {}): void {
+    send({ hook_event_name: "PreToolUse", tool_name, tool_input, ...caller });
+}
+
+function stop(agent_id: string, worker: string, last_assistant_message: string): void {
+    const agent_type = `factory:${worker}`;
+    send({ hook_event_name: "SubagentStop", agent_id, agent_type, last_assistant_message });
+}
+
+/** Claude Code writes down what each subagent was told. */
+function writePrompt(agent: string, content: string): void {
+    const path = join(home, SESSION, "subagents", `agent-${agent}.jsonl`);
+    mkdirSync(dirname(path), { recursive: true });
+    const lines = [{ type: "attachment" }, { type: "user", message: { role: "user", content } }];
+    writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+}
+
+function writeNotes(notes: string): void {
+    writeFileSync(join(home, "factory-run.md"), notes);
+    const tool_input = { file_path: "./factory-run.md" };
+    send({ hook_event_name: "PostToolUse", tool_name: "Write", tool_input, cwd: home });
+}
+
+const logPath = (repository = "owner/repo") =>
+    join(home, ".claude", "factory", "runs", repository, `${SESSION}.jsonl`);
+
+/** The recorded lines without their time. */
+function readLog(): object[] {
+    if (!existsSync(logPath())) return [];
+    const lines = readFileSync(logPath(), "utf8").trimEnd().split("\n");
+    return lines.map((line) => {
+        const { time, ...rest } = JSON.parse(line);
+        expect(time).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/);
+        return rest;
+    });
+}
+
+describe("a stage", () => {
+    test("starts with its worker and ends with its report", () => {
+        writePrompt("a2", `${ISSUE_LINE}\n\nThe plan`);
+        const input = { subagent_type: "factory:implementer", prompt: `${ISSUE_LINE}\n\nThe plan` };
+        callTool("Agent", input, ORCHESTRATOR);
+        const pr = "https://github.com/owner/repo/pull/146";
+        stop(
+            "a2",
+            "implementer",
+            `- **Result:** \`pushed\`, \`feat/x\`, ${pr}\n- **Checks:** green`,
+        );
+        expect(readLog()).toEqual([
+            { issue: 64, stage: "implement", event: "start" },
+            { issue: 64, stage: "implement", event: "end", result: "pushed", agent: "a2", pr },
+        ]);
+    });
+
+    test("is told apart by who starts it, when one worker has two", () => {
+        writePrompt("a2", ISSUE_LINE);
+        writePrompt("a3", ISSUE_LINE);
+        const triage = { subagent_type: "factory:triage", prompt: ISSUE_LINE };
+        callTool("Agent", triage);
+        stop("a2", "triage", "**Verdict: `plan`.** It adds stored data.");
+        callTool("Agent", triage, ORCHESTRATOR);
+        stop("a3", "triage", "**Verdict: `implement`.**");
+        expect(readLog()).toEqual([
+            { issue: 64, stage: "clarify", event: "start" },
+            { issue: 64, stage: "clarify", event: "end", result: "plan", agent: "a2" },
+            { issue: 64, stage: "triage", event: "start" },
+            { issue: 64, stage: "triage", event: "end", result: "implement", agent: "a3" },
+        ]);
+    });
+
+    test("starts again when its worker gets a message", () => {
+        writePrompt("a2", ISSUE_LINE);
+        const input = { subagent_type: "factory:implementer", prompt: ISSUE_LINE };
+        callTool("Agent", input, ORCHESTRATOR);
+        stop("a2", "implementer", "**Result:** `pushed`");
+        callTool("SendMessage", { to: "a2", message: "Findings" }, ORCHESTRATOR);
+        expect(readLog().at(-1)).toEqual({
+            issue: 64,
+            stage: "implement",
+            event: "start",
+            agent: "a2",
+        });
+    });
+
+    test("ends with the report that a worker hands back in auto mode", () => {
+        writePrompt("a2", ISSUE_LINE);
+        callTool("Agent", { subagent_type: "factory:reviewer", prompt: ISSUE_LINE }, ORCHESTRATOR);
+        const reviewer = { agent_id: "a2", agent_type: "factory:reviewer" };
+        callTool("SubagentHandback", { message: "**Verdict:** `changes`, 2 findings" }, reviewer);
+        expect(readLog().at(-1)).toMatchObject({
+            stage: "review",
+            event: "end",
+            result: "changes",
+        });
+    });
+
+    test("can be a skill, which gets its issue from the orchestrator if it isn't named", () => {
+        writePrompt("a1", ISSUE_LINE);
+        callTool("Skill", { skill: "factory:recap", args: ISSUE_LINE }, ORCHESTRATOR);
+        callTool("Skill", { skill: "factory:land" }, ORCHESTRATOR);
+        expect(readLog()).toEqual([
+            { issue: 64, stage: "recap", event: "start" },
+            { issue: 64, stage: "land", event: "start" },
+        ]);
+    });
+
+    test("belongs to no issue when a skill looks back at several", () => {
+        writeNotes(`State: running\n\n1. [#64 Images](${ISSUE})`);
+        callTool("Skill", { skill: "factory:recap" });
+        expect(readLog().at(-1)).toEqual({ stage: "batch-recap", event: "start" });
+    });
+});
+
+test("records the queue from the notes of the coordinator", () => {
+    writeNotes(
+        `State: running\n\n## Queue\n\n1. [#64 Manage [old] images](${ISSUE}): partly merged\n2. [#65 Add](https://github.com/owner/repo/issues/65): waits for #64`,
+    );
+    expect(readLog()).toEqual([
+        {
+            event: "queue",
+            isEnded: false,
+            issues: [
+                { number: 64, title: "Manage [old] images", url: ISSUE, result: "partly merged" },
+                { number: 65, title: "Add", url: "https://github.com/owner/repo/issues/65" },
+            ],
+        },
+    ]);
+});
+
+test("knows when the notes call the run ended", () => {
+    expect(readNotes("State: ended", [])).toEqual({ isEnded: true, issues: [] });
+});
+
+describe("records nothing", () => {
+    test.each([
+        ["for another agent", { subagent_type: "Explore", prompt: ISSUE_LINE }],
+        ["for a worker without an issue", { subagent_type: "factory:triage", prompt: "Look" }],
+        [
+            "for a repository whose name leads to another folder",
+            {
+                subagent_type: "factory:triage",
+                prompt: "Issue: https://github.com/../../issues/1",
+            },
+        ],
+    ])("%s", (_name, input) => {
+        callTool("Agent", input);
+        expect(existsSync(join(home, ".claude"))).toBe(false);
+    });
+
+    test("for a message to an agent that isn't one of the factory", () => {
+        callTool("SendMessage", { to: "../../a2", message: "Go on" });
+        expect(readLog()).toEqual([]);
+    });
+});
+
+describe("never stops the run", () => {
+    test.each(["", "no JSON", "{}", "null"])("with the input %j", (input) => {
+        const { status, stdout, stderr } = run(input);
+        expect({ status, stdout, stderr }).toEqual({ status: 0, stdout: "", stderr: "" });
+    });
+
+    test("when it can't write", () => {
+        writeFileSync(join(home, ".claude"), "a file in the place of the folder");
+        callTool("Agent", { subagent_type: "factory:triage", prompt: ISSUE_LINE });
+    });
+});
+
+describe("finds the result", () => {
+    const words = ["merged", "partly merged", "ready", "waiting"];
+    test.each([
+        ["- **Result:** `merged`, https://github.com/o/r/pull/1", "merged"],
+        ["**Result: `partly merged`.**", "partly merged"],
+        ["## Result\n\n`waiting`: a question is open", "waiting"],
+        ["`ready`, only the merge is missing", "ready"],
+        ["The result of the checks is red.\n\n**Result:** `waiting`", "waiting"],
+        ["I wait for the checks before it is merged.", undefined],
+        ["Merging now", undefined],
+    ])("%s", (report, result) => {
+        expect(findResult(report, words)).toBe(result);
+    });
+});
+
+test("writes the local time with its distance to UTC", () => {
+    const date = new Date("2026-12-27T18:09:05.209Z");
+    expect(new Date(formatTime(date)).getTime()).toBe(Date.parse("2026-12-27T18:09:05Z"));
+});

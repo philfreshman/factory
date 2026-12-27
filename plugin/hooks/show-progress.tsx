@@ -1,0 +1,164 @@
+// Shows how the run of the factory in this session stands: a row above the message box, and a panel with
+// every issue and its stages, which `/factory-progress` opens too. It is a mod, an addition to the interface of Claude Code. It reads what
+// `record-progress` wrote down, and asks nothing of Claude.
+
+import { atom, read, update } from "claude-code";
+import type { EngineInterface, Register } from "claude-code";
+import type { View } from "../types/index.d.ts";
+import { readStages, type Stage } from "./blueprint.mjs";
+import { drawPanel } from "./panel.tsx";
+import { createView, followRun, isAtWork, readLines, type RunProgress } from "./progress.mjs";
+
+const PANEL = "factory-progress";
+const PANEL_TITLE = "Factory";
+// Not `/factory:progress`: only a skill can have that name, and it would wait until Claude is done.
+const COMMAND = "factory-progress";
+const POLL_MS = 3000;
+const WORKER_TYPE = /^factory:/;
+const AT_WORK = new Set(["pending", "running", "waiting"]);
+
+// Change the tag when the shape of a view changes, because an old one outlives a reload.
+const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-2" });
+const hiddenRow = atom({ plugin: "factory", key: "hiddenRow" } as const, null);
+const unfolded = atom({ plugin: "factory", key: "unfolded" } as const, []);
+
+interface Log {
+    path: string;
+    repositoryUrl: string;
+}
+
+/** What is kept from one look at the logbook to the next. */
+interface Poll {
+    stages: Stage[];
+    log?: Log;
+    /** The last view, to write only what has changed. */
+    drawn: string;
+    isRunning: boolean;
+}
+
+export const register: Register = (on) => {
+    const poll: Poll = { stages: [], drawn: "", isRunning: false };
+
+    on("session.start", async ($, e, next) => {
+        $.clock.every(POLL_MS, async () => {
+            if (poll.isRunning) return;
+            poll.isRunning = true;
+            try {
+                await refresh($, poll);
+            } catch {
+                // A file can disappear between two calls. The next round tries again.
+                poll.log = undefined;
+            } finally {
+                poll.isRunning = false;
+            }
+        });
+        await $.command.register({
+            name: COMMAND,
+            description: "Show how the run of the factory stands",
+            immediate: true,
+        });
+        return next(e);
+    });
+
+    on("command.run", { command: COMMAND }, async ($) => {
+        const opened = await openPanel($);
+        return {
+            text: opened.isPlaced ? "Opened the panel." : `The panel isn't shown: ${opened.reason}`,
+        };
+    });
+
+    on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
+        const current = await read($, view);
+        const row = current?.row;
+        if (!row || row === (await read($, hiddenRow))) return next(e);
+        const { Box, Button, Text } = $.ui.resolve(e);
+        return (
+            <Box gap="sm">
+                <Text wrap="truncate-end">Factory: {row}</Text>
+                <Button key="show" label="Show stages" onPress={() => openPanel($)} />
+                {!current.isGoingOn && (
+                    <Button
+                        key="hide"
+                        label="Hide"
+                        onPress={() => update($, hiddenRow, () => row)}
+                    />
+                )}
+            </Box>
+        );
+    });
+
+    on("ui.render", { component: "Pane", requestId: PANEL }, async ($, e) => {
+        return drawPanel(await read($, view), {
+            ui: $.ui.resolve(e),
+            isTerminal: e.surface === "terminal",
+            unfolded: await read($, unfolded),
+            toggle: (issue) =>
+                update($, unfolded, (issues) =>
+                    issues.includes(issue)
+                        ? issues.filter((other) => other !== issue)
+                        : [...issues, issue],
+                ),
+        });
+    });
+};
+
+function openPanel($: EngineInterface) {
+    return $.ui.open({ id: PANEL, title: PANEL_TITLE });
+}
+
+async function refresh($: EngineInterface, poll: Poll): Promise<void> {
+    const session = await $.session.id();
+    // After `/clear` the session has another id.
+    if (!poll.log?.path.endsWith(`/${session}.jsonl`)) poll.log = await findLog($, session);
+    const next = poll.log ? await readView($, poll, poll.log) : null;
+    const text = JSON.stringify(next);
+    if (text === poll.drawn) return;
+    await update($, view, () => next);
+    poll.drawn = text;
+}
+
+async function readView($: EngineInterface, poll: Poll, log: Log): Promise<View> {
+    if (poll.stages.length === 0) {
+        poll.stages = readStages(await $.fs.read(`${$.plugin.root}/factory.yaml`));
+    }
+    const lines = readLines(await $.fs.read(log.path));
+    const run = followRun(lines, poll.stages, log.repositoryUrl);
+    // The next run of this session may be in another repository.
+    if (run.isEnded) poll.log = undefined;
+    return createView(run, poll.stages, await readSession($, run));
+}
+
+/** The logbook of this session, in the folder of its repository. The newest one, if there are several. */
+async function findLog($: EngineInterface, session: string): Promise<Log | undefined> {
+    const home = (await $.env.get("HOME")) ?? (await $.env.get("USERPROFILE"));
+    const runs = `${home}/.claude/factory/runs`;
+    if (!(await $.fs.exists(runs))) return undefined;
+    const found: (Log & { changed: number })[] = [];
+    for (const owner of await listFolders($, runs)) {
+        for (const repo of await listFolders($, `${runs}/${owner}`)) {
+            const path = `${runs}/${owner}/${repo}/${session}.jsonl`;
+            if (!(await $.fs.exists(path))) continue;
+            const { mtimeMs: changed } = await $.fs.stat(path);
+            found.push({ path, repositoryUrl: `https://github.com/${owner}/${repo}`, changed });
+        }
+    }
+    return found.toSorted((a, b) => b.changed - a.changed)[0];
+}
+
+async function listFolders($: EngineInterface, path: string): Promise<string[]> {
+    const entries = await $.fs.list(path);
+    return entries.filter(({ kind }) => kind === "dir").map(({ name }) => name);
+}
+
+async function readSession($: EngineInterface, run: RunProgress) {
+    const [now, agents, { state }] = await Promise.all([
+        $.clock.now(),
+        $.agent.list(),
+        $.session.info(),
+    ]);
+    const hasWorker = agents.some(
+        ({ type, status }) => WORKER_TYPE.test(type) && AT_WORK.has(status),
+    );
+    const isAlive = isAtWork(run, { now, hasWorker, isIdle: state?.status === "idle" });
+    return { now, isAlive, isAsking: state?.status === "waiting" };
+}

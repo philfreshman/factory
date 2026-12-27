@@ -18,7 +18,7 @@ You can't ask the human, and the next issues wait for you. So nothing in your ru
 
 Repeat until you reach the end of Delivery:
 
-1. **Run the worker** of the stage. An agent runs as the subagent `factory:<worker>`, a skill with the Skill tool as `factory:<skill>`. Give it the `inputs` that the stage lists, in full and word for word, and nothing else. A pull request without an issue takes the place of the issue. What you leave out on purpose, such as the implementer's own account for the reviewer, keeps its eyes fresh.
+1. **Run the worker** of the stage. An agent runs as the subagent `factory:<worker>`, a skill with the Skill tool as `factory:<skill>`. Give it the `inputs` that the stage lists, in full and word for word, and nothing else. A pull request without an issue takes the place of the issue. The first line of every prompt, and of the arguments of every skill, is `Issue: <url>` with the full link that you were given, because a hook tells by it which issue the stage belongs to. What you leave out on purpose, such as the implementer's own account for the reviewer, keeps its eyes fresh.
 2. **Check the report** against the `outputs` of the stage. If something is missing, ask the same worker for it.
 3. **Take the transition** whose `when` fits the report. If none fits, or a `limit` is reached and no other way fits, go to the end with the result `waiting`.
 

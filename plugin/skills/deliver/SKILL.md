@@ -20,11 +20,13 @@ You are the **coordinator**. You run the outer stages of `${CLAUDE_PLUGIN_ROOT}/
    - **A milestone,** by name or link: `gh issue list --milestone "<title>" --state open --limit 1000`.
    - **Nothing:** ask what to deliver.
 5. `--max <number>`, or the same in words, ends the run after that many implemented issues. Without it there is no maximum. Refinement issues don't count.
-6. Write the notes: the request, the maximum, the queue, the result of each issue, how many were implemented in all and since the last batch refine, the refinement issues you set aside, and the differences in the rules that the human wants. Update them after every step. They, not your memory of the conversation, say where the run is, because a long conversation gets compacted.
+6. Write the notes: the request, the maximum, the queue, the result of each issue, how many were implemented in all and since the last batch refine, the refinement issues you set aside, and the differences in the rules that the human wants. Update them after every step, with the tools Write or Edit, because a hook reads them then to show the human how the run stands. They, not your memory of the conversation, say where the run is, because a long conversation gets compacted. The hook knows two forms, so keep to them:
+   - **The state of the run:** a line of its own, `State: running`, or `State: ended` at the end.
+   - **The queue:** a numbered list in its order, with one line for each issue: `1. [#64 Title](https://github.com/owner/repo/issues/64)`. Issues that are done stay in it, with their result behind the link: `1. [#64 Title](https://github.com/owner/repo/issues/64): merged`.
 
 ## 2. Clarify before the loop starts
 
-1. Run the stage Clarify: one `factory:triage` for each issue, at most five at the same time.
+1. Run the stage Clarify: one `factory:triage` for each issue, at most five at the same time. The first line of each prompt is `Issue: <url>`, with the full link to the issue or pull request, because the hook tells by it which issue an agent works on.
 2. Order the queue so that an issue comes after the ones it depends on. An issue that is blocked only by another one in the queue isn't blocked.
 3. Collect what the human has to settle:
    - the open questions of each issue, with a recommendation
@@ -40,7 +42,7 @@ From here on, wait for the human only where the blueprint has a `gate`.
 
 One issue at a time, because each one starts from the base branch with the ones before it merged.
 
-1. **Start an orchestrator:** a new subagent `factory:orchestrator` for each issue. Give it the number or URL, and the path of the watch list, which only you can see. `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` says where it is.
+1. **Start an orchestrator:** a new subagent `factory:orchestrator` for each issue. The first line of its prompt is `Issue: <url>`, as in Clarify. Give it also the path of the watch list, which only you can see. `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` says where it is.
 2. **Check its report** against the `outputs` of Delivery, and the result against GitHub: `gh pr view <number> --json state,mergedAt`. An orchestrator that waits for checks in the background can look finished: a notice that it has not reported yet, or that it still has work of its own, means that you wait for the next one. Never let two work on one issue. If it has ended for certain without a report, start a new one for the same issue, once. If that one stops too, set `factory:needs-human` with a comment that says how far it got.
 3. **Tell the human** the result in one line. If something waits for them, also send a notification if you have a tool for it, such as PushNotification. Don't wait for the answer.
 4. **Update the notes.** `merged`, `partly merged` and `ready` count as implemented. Put the refinement issues that the orchestrator opened aside until the next batch refine, except those that wait for the human.
@@ -61,5 +63,5 @@ If the same fault stopped three issues in a row, such as a login that has expire
 
 ## 5. End
 
-1. Mark the run as ended in the notes.
+1. Set `State: ended` in the notes.
 2. Tell the human: what is merged and what waits for them to merge it, with links, what they need to check by hand, and every question that is still open, with the link to its issue. `/factory:deliver <number>` goes on with an issue once it is answered.

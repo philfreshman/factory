@@ -6,3 +6,6 @@ dist/
 !.claude/
 .claude/settings.local.json
 .claude/worktrees/
+# Claude Code writes the types for the mod here when it runs with this folder as a plugin.
+/plugin/.claude-plugin/types/
+/plugin/tsconfig.json

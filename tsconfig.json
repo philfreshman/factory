@@ -19,5 +19,7 @@
             "@/*": ["./src/*"]
         }
     },
-    "include": ["test", "src", "model", "vite.config.ts", "plugin/hooks"]
+    "include": ["test", "src", "model", "vite.config.ts", "plugin/hooks"],
+    // The types of a mod come with Claude Code, whose `claude plugin validate` checks these.
+    "exclude": ["plugin/hooks/*.tsx"]
 }
