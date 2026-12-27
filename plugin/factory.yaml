@@ -1,41 +1,54 @@
 # The blueprint: which stages a request goes through, who does each one, and what decides the next.
-# The skill `deliver` follows this file, and the app draws it. Say a thing about the flow only here.
+# The skill `deliver` follows the outer stages of this file, the agent `orchestrator` the ones inside Delivery, and the app draws it. Say a thing about the flow only here.
 
 name: factory
-description: Takes a GitHub issue to a reviewed draft pull request.
+description: Takes GitHub issues, one after another, to reviewed and merged pull requests.
 coordinator: deliver
 
 stages:
   - id: start
     name: Start
     kind: start
-    summary: A person types `/factory:deliver` with an issue, or with a pull request that needs changes.
+    summary: A person types `/factory:deliver` with an issue, several issues, a range or a milestone.
     integrations: [claude-code, github]
+
+  - id: clarify
+    name: Clarify
+    kind: work
+    worker: triage
+    color: blue
+    summary: Looks at every issue before the first one starts, so that the human can settle what is unclear in one go.
+    inputs:
+      - One issue with its comments and linked issues. Each issue gets a triage of its own.
+    outputs:
+      - "A verdict for each issue: `implement`, `plan` or `blocked`, with the issues it depends on and the open questions."
 
   - id: delivery
     name: Delivery
     kind: group
-    summary: Everything between the request and the draft pull request. The foreman runs one stage at a time and picks the next.
+    worker: orchestrator
+    summary: Takes one issue from the queue to a merged pull request. Each issue gets an orchestrator of its own, who runs one stage at a time.
     inputs:
-      - The number or URL of an issue or a pull request.
+      - The number or URL of one issue or pull request.
+      - The path of the watch list.
     outputs:
-      - A draft pull request with the verdict of the review, or a clear blocker.
+      - "A result: `merged`, `partly merged` or `waiting`, with the pull request, the questions for the human, and the refinement issues it opened."
     stages:
       - id: delivery-start
         name: Start
         kind: start
-        summary: The foreman reads the request, looks for work from an earlier run, and marks the issue as being worked on.
+        summary: The orchestrator reads the request, looks for work from an earlier run, and marks the issue as being worked on.
 
       - id: triage
         name: Triage
         kind: work
         worker: triage
         color: blue
-        summary: Finds out whether the work can start, how big it is, and which code it touches.
+        summary: Finds out whether the work can start on the code as it is now, how big it is, and which code it touches.
         inputs:
           - The issue with its comments and linked issues.
         outputs:
-          - "A verdict: `implement`, `plan` or `blocked`, with the reason and the files involved."
+          - "A verdict: `implement`, `plan` or `blocked`, with the reason, the files involved and the open questions."
 
       - id: plan
         name: Plan
@@ -46,7 +59,7 @@ stages:
         inputs:
           - The issue and the report of triage.
         outputs:
-          - Steps that can be committed one by one, acceptance criteria, and questions for the human.
+          - Steps that can be committed one by one, acceptance criteria, and questions for the human, each with the steps that wait for its answer.
 
       - id: implement
         name: Implement
@@ -56,9 +69,9 @@ stages:
         summary: Makes the change in its own worktree, with tests, and opens or updates the draft pull request.
         inputs:
           - The issue, and the report of triage.
-          - The approved plan with the human's answers, if there is one.
+          - The plan, if there is one, and the open questions, whose parts stay out of the change.
           - The branch and the pull request with its comments, if there is work to continue.
-          - The findings of the review, if it asked for changes.
+          - The findings of the review, if it asked for changes, or what kept Land from merging.
         outputs:
           - "A result: `pushed` with the branch, the draft pull request and an answer to each finding, or `blocked` with the reason."
 
@@ -69,63 +82,132 @@ stages:
         color: purple
         summary: Holds the change against the issue and the project's standards, without having seen how it was made.
         inputs:
-          - The issue, and the name of the branch.
+          - The issue, the name of the branch, and the open questions, whose parts are left out on purpose.
           - From the second round on, the findings of the round before, each with the implementer's answer. Nothing else from the implementer's own account.
         outputs:
           - "A verdict: `approved` or `changes`, with findings that each name a file, a line and a failure."
 
+      - id: recap
+        name: Recap
+        kind: work
+        skill: recap
+        color: green
+        summary: Writes down what happened, and sorts the findings of the run into certain, uncertain and plain slips.
+        inputs:
+          - The reports of every stage.
+          - The path of the watch list.
+        outputs:
+          - One comment on the issue, or on the pull request if there is no issue.
+          - The certain findings, each with its cause, its evidence and the fix.
+          - The watch list with the uncertain findings, and which of them are due.
+
+      - id: refine
+        name: Refine
+        kind: work
+        skill: refine
+        color: teal
+        summary: Opens an issue for the smallest change to the project or the factory that prevents what went wrong.
+        inputs:
+          - The certain findings of this run.
+          - The path of the watch list.
+        outputs:
+          - Refinement issues, the worst first, each with its evidence and the place where it goes. One that changes the factory waits for the human.
+
+      - id: land
+        name: Land
+        kind: work
+        skill: land
+        color: orange
+        summary: Marks the reviewed pull request as ready, waits for its checks, and merges it.
+        inputs:
+          - The pull request, and the last commit that was reviewed.
+          - The results of the project's checks on that commit.
+        outputs:
+          - "A result: `merged`, `changes` with the red check or the conflict, or `waiting` with what only a human can do."
+
       - id: delivery-end
         name: End
         kind: end
-        summary: The request is reviewed, or it waits for a human with the reason written on the issue.
+        summary: The change is merged, or it waits for a human with the reason written on the issue.
 
-  - id: recap
-    name: Recap
+  - id: batch-recap
+    name: Batch recap
     kind: work
     skill: recap
     color: green
-    summary: Tells the human what happened, and sorts the findings of the run into certain, uncertain and plain slips.
+    summary: Tells the human what the last five issues brought, and what waits for them.
     inputs:
-      - The reports of every stage.
+      - The report of the orchestrator for each issue since the last batch refine.
     outputs:
-      - One comment on the issue, or on the pull request if there is no issue.
-      - The certain findings, each with its cause, its evidence and the fix.
-      - The watch list with the uncertain findings, which of them are due, and the number of runs since the last refine.
+      - A summary in the chat, and the findings that show only when the runs are seen together.
 
-  - id: refine
-    name: Refine
+  - id: batch-refine
+    name: Batch refine
     kind: work
     skill: refine
     color: teal
-    summary: Proposes the smallest change to the project or the factory that prevents what went wrong.
+    summary: Looks for what no single run shows. The next issues wait until its refinements are merged.
     inputs:
-      - The certain findings of this run.
-      - The watch list, and the reports of the runs in this session.
+      - The findings of the batch recap.
+      - The watch list, and the refinement issues that are still open.
     outputs:
-      - Proposals, the worst first, each with its evidence and the place where it goes.
+      - Refinement issues at the front of the queue. One that changes the factory waits for the human, and the loop goes on without it.
 
   - id: end
     name: End
     kind: end
-    summary: The human reads the draft pull request, and merges it or sends it back.
+    summary: The queue is empty. The human answers the questions that are left on the issues.
     integrations: [github]
 
 transitions:
   - from: start
-    to: delivery
+    to: clarify
     when: A person starts it.
+
+  - from: clarify
+    to: delivery
+    when: At least one issue can be worked on.
+    gate: The human answers the open questions. If there are none, the run goes on by itself.
+
+  - from: clarify
+    to: end
+    when: No issue can be worked on.
+
+  - from: delivery
+    to: delivery
+    when: The queue holds another issue, and fewer than five were implemented since the last batch refine.
+
+  - from: delivery
+    to: batch-recap
+    when: Five issues were implemented since the last batch refine, not counting refinement issues.
+
+  - from: delivery
+    to: end
+    when: The queue is empty.
+
+  - from: batch-recap
+    to: batch-refine
+    when: The summary is written.
+
+  - from: batch-refine
+    to: delivery
+    when: The queue holds an issue. Refinement issues come first.
+
+  - from: batch-refine
+    to: end
+    when: The queue is empty.
 
   - from: delivery-start
     to: triage
-    when: The request is an issue without a branch or pull request from an earlier run.
+    when: The request is an issue without an open pull request or an unmerged branch from an earlier run.
 
   - from: delivery-start
     to: implement
-    when: There is a branch or a pull request with something left to do, such as open findings, comments or a missing part.
+    when: There is a branch or an open pull request with something left to do, such as open findings, comments or a missing part.
 
   - from: delivery-start
     to: review
-    when: There is a pull request with nothing left to do, and nobody has reviewed its last commit.
+    when: There is an open pull request with nothing left to do, and nobody has reviewed its last commit.
 
   - from: triage
     to: plan
@@ -136,24 +218,23 @@ transitions:
     when: The verdict is `implement`.
 
   - from: triage
-    to: delivery-end
+    to: recap
     when: The verdict is `blocked`.
 
   - from: plan
     to: implement
-    when: The human approved the plan.
-    gate: The human approves the plan and answers its questions.
+    when: At least one step needs no answer from the human.
 
   - from: plan
-    to: delivery-end
-    when: The human dropped the plan.
+    to: recap
+    when: Every step waits for an answer.
 
   - from: implement
     to: review
     when: The result is `pushed`. The project's own checks pass, or what is red was red before.
 
   - from: implement
-    to: delivery-end
+    to: recap
     when: The result is `blocked`, because only a human can go on.
 
   - from: review
@@ -162,22 +243,42 @@ transitions:
     limit: 3
 
   - from: review
-    to: delivery-end
-    when: The verdict is `approved`, or the limit of rounds is reached.
-
-  - from: delivery
     to: recap
-    when: Delivery has ended, also when it was blocked.
+    when: The verdict is `approved`, or the limit of rounds is reached, and this run had no recap yet.
+
+  - from: review
+    to: land
+    when: The verdict is `approved`, and this run already had its recap.
+
+  - from: review
+    to: delivery-end
+    when: The limit of rounds is reached, and this run already had its recap.
 
   - from: recap
     to: refine
-    when: There is a certain finding, a finding on the watch list is due, or five runs have ended since the last refine.
+    when: There is a certain finding, or one on the watch list is due, and the issue isn't a refinement itself.
 
   - from: recap
-    to: end
-    when: There is no certain finding, nothing is due, and fewer than five runs have ended since the last refine.
+    to: land
+    when: There is nothing to refine, and the last verdict of the review is `approved`.
+
+  - from: recap
+    to: delivery-end
+    when: There is nothing to refine, and no approved change.
 
   - from: refine
-    to: end
-    when: Each proposal is accepted, dropped or postponed, or there is none.
-    gate: The human decides on each proposal.
+    to: land
+    when: The last verdict of the review is `approved`.
+
+  - from: refine
+    to: delivery-end
+    when: There is no approved change.
+
+  - from: land
+    to: implement
+    when: The result is `changes`.
+    limit: 2
+
+  - from: land
+    to: delivery-end
+    when: The result is `merged` or `waiting`.

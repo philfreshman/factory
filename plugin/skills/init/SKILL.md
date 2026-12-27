@@ -37,11 +37,13 @@ Done when the same command prints nothing, or `.worktreeinclude` has the line.
 
 ## 3. Create the labels
 
-`gh label list --search factory:` shows which exist. Create `factory:working` and `factory:needs-human` if they are missing, with the meaning from the table in `${CLAUDE_PLUGIN_ROOT}/skills/deliver/SKILL.md` as description.
+`gh label list --search factory:` shows which exist. Create the missing ones from the table in `${CLAUDE_PLUGIN_ROOT}/skills/deliver/labels.md`, with a short form of the meaning as description. GitHub takes at most 100 characters.
 
 ## 4. Ask before a deploy or a release
 
 The guard hook knows the usual commands of `git` and `gh`, but not how this project deploys. Look for commands that deploy, publish, release or change a live system: in the scripts of the package, a `Makefile`, the CI workflows and the docs. Add each one to `permissions.ask` in `.claude/settings.json`, the way a person types it, such as `Bash(npm run deploy *)`. Keep everything else in that file. If there are none, change nothing.
+
+The factory merges its pull requests itself, once the review has approved them and the checks are green. So look in the workflows whether a merge into the base branch deploys or releases. If it does, or if no check runs on pull requests, tell the human what an automatic merge means here. Ask whether the factory may merge or a human does it, and write the answer into the project's `CLAUDE.md`.
 
 ## 5. Tell the workers about the project
 
