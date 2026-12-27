@@ -1,23 +1,9 @@
-// Asks the human before a command that only they decide on: merging, releasing, and pushing to a
-// protected branch, by force, or with tags. It catches mistakes, and a command can be written so that
-// it slips through, so protect the branches on GitHub as well.
+// Asks the human before a command that only they decide on: releasing, starting a workflow, and
+// deleting a repository or changing its settings. It catches mistakes, and a command can be written so
+// that it slips through, so protect the branches on GitHub as well.
 
-import { execFileSync } from "node:child_process";
-import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/**
- * @typedef {{ current: string, base: string }} Branches The branch that is checked out, and the
- *     default branch of the repository. Empty if there is none.
- * @typedef {(folder: string) => Branches} BranchesIn
- */
-
-/** Protected in every repository, together with its default branch. */
-const PROTECTED_BRANCHES = ["main", "master", "development", "develop", "production"];
-
-const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace"]);
-const PUSH_OPTIONS_WITH_VALUE = new Set(["-o", "--push-option", "--receive-pack", "--exec"]);
 const GH_OPTIONS_WITH_VALUE = new Set(["-R", "--repo", "--hostname"]);
 
 const SHELLS = new Set(["bash", "sh", "zsh"]);
@@ -28,8 +14,6 @@ const PREFIXES = new Set(
 
 /** Words of `gh` commands that a human decides on. */
 const GH_GATES = [
-    { words: ["pr", "merge"], reason: "It merges a pull request." },
-    { words: ["pr", "ready"], reason: "It marks a pull request as ready." },
     { words: ["release", "create"], reason: "It publishes a release." },
     { words: ["release", "edit"], reason: "It changes a release." },
     { words: ["release", "delete"], reason: "It deletes a release." },
@@ -90,94 +74,10 @@ function withoutOptions(words, optionsWithValue) {
     );
 }
 
-/** @param {string[]} words */
-function isForced(words) {
-    return words.some(
-        (word) => word.startsWith("--force") || word === "--mirror" || /^-[a-zA-Z]*f/.test(word),
-    );
-}
-
-/**
- * The branch or tag that a refspec such as `HEAD:main` or `+feat/x` writes to.
- * @param {string} refspec
- * @param {Branches} branches
- */
-function targetOf(refspec, branches) {
-    const target = refspec.replace(/^\+/, "").split(":").at(-1) ?? "";
-    return target === "HEAD" || target === "@"
-        ? branches.current
-        : target.replace(/^refs\/heads\//, "");
-}
-
-/**
- * @param {string[]} args words after `git push`
- * @param {() => Branches} getBranches
- */
-function reasonForPush(args, getBranches) {
-    if (args.includes("--dry-run") || args.includes("-n")) return undefined;
-    if (isForced(args)) return "It pushes by force, which can remove commits of others.";
-    if (args.some((word) => word === "--tags" || word === "--follow-tags"))
-        return "It pushes tags.";
-    if (args.some((word) => word === "--all" || word === "--branches"))
-        return "It pushes all branches.";
-
-    const [, ...refspecs] = withoutOptions(args, PUSH_OPTIONS_WITH_VALUE);
-    if (refspecs.some((refspec) => refspec.startsWith("+"))) return "It pushes by force.";
-    if (refspecs.some((refspec) => refspec === "tag" || refspec.includes("refs/tags/")))
-        return "It pushes a tag.";
-    if (refspecs.some((refspec) => /^v\d/.test(refspec))) return "It pushes a version tag.";
-
-    const branches = getBranches();
-    const targets =
-        refspecs.length > 0
-            ? refspecs.map((refspec) => targetOf(refspec, branches))
-            : [branches.current];
-    const isProtected = (/** @type {string} */ target) =>
-        target !== "" && [...PROTECTED_BRANCHES, branches.base].includes(target);
-    const protectedTarget = targets.find(isProtected);
-    return protectedTarget && `It pushes to the protected branch ${protectedTarget}.`;
-}
-
-/**
- * Finds the subcommand of `git`, what follows it, and the folder of `-C`.
- * @param {string[]} args words after `git`
- */
-function parseGit(args) {
-    const start = args.findIndex(
-        (word, index) =>
-            !word.startsWith("-") && !GIT_OPTIONS_WITH_VALUE.has(args[index - 1] ?? ""),
-    );
-    if (start === -1) return { subcommand: "", rest: [], folder: "" };
-    const folderOption = args.slice(0, start).lastIndexOf("-C");
-    return {
-        subcommand: args[start],
-        rest: args.slice(start + 1),
-        folder: folderOption === -1 ? "" : (args[folderOption + 1] ?? ""),
-    };
-}
-
-/**
- * The branch that `git switch` or `git checkout -b` changes to.
- * @param {string | undefined} subcommand
- * @param {string[]} rest
- */
-function branchAfter(subcommand, rest) {
-    if (subcommand !== "switch" && subcommand !== "checkout") return undefined;
-    const create = rest.findIndex((word) => /^-[cCbB]$/.test(word));
-    if (create !== -1) return rest[create + 1];
-    // `git checkout <word>` may also name a file.
-    return subcommand === "switch" ? rest.find((word) => !word.startsWith("-")) : undefined;
-}
-
 /** @param {string[]} args words after `gh` */
 function reasonForGh(args) {
     if (args.includes("--help")) return undefined;
     const words = withoutOptions(args, GH_OPTIONS_WITH_VALUE);
-    if (words[0] === "api" && args.some((word) => /\/pulls\/\d+\/merge$/.test(word)))
-        return "It merges a pull request.";
-    const isReview = words[0] === "pr" && words[1] === "review";
-    if (isReview && args.some((word) => word === "--approve" || word === "-a"))
-        return "It approves a pull request.";
     return GH_GATES.find((gate) => gate.words.every((word, index) => words[index] === word))
         ?.reason;
 }
@@ -185,79 +85,34 @@ function reasonForGh(args) {
 /**
  * Why a human decides on this command, or undefined if nobody has to.
  * @param {string} command
- * @param {BranchesIn} branchesIn
- * @param {string} [startFolder]
  * @returns {string | undefined}
  */
-export function reasonToAsk(command, branchesIn, startFolder = "") {
-    let folder = startFolder;
-    /** @type {string | undefined} */
-    let switchedTo;
+export function reasonToAsk(command) {
     for (const words of splitCommands(command)) {
         const [program = "", ...args] = fromProgram(words);
-        /** @type {string | undefined} */
-        let reason;
-        if (program === "cd") {
-            folder = enter(folder, args[0] ?? "~");
-            switchedTo = undefined;
-        } else if (program === "git") {
-            const git = parseGit(args);
-            const branches = () => {
-                const found = branchesIn(enter(folder, git.folder));
-                return git.folder ? found : { ...found, current: switchedTo ?? found.current };
-            };
-            if (git.subcommand === "push") reason = reasonForPush(git.rest, branches);
-            else if (!git.folder) switchedTo = branchAfter(git.subcommand, git.rest) ?? switchedTo;
-        } else if (program === "gh") {
-            reason = reasonForGh(args);
-        } else if (SHELLS.has(program)) {
-            const script = args[args.findIndex((word) => /^-\w*c$/.test(word)) + 1];
-            if (script && script !== args[0]) reason = reasonToAsk(script, branchesIn, folder);
-        }
+        const reason = program === "gh" ? reasonForGh(args) : reasonForShell(program, args);
         if (reason) return reason;
     }
     return undefined;
 }
 
 /**
- * @param {string} from
- * @param {string} folder
- */
-function enter(from, folder) {
-    if (folder.startsWith("~")) return join(homedir(), folder.slice(1));
-    return isAbsolute(folder) ? folder : join(from, folder);
-}
-
-/**
- * @param {string} cwd
+ * Looks into the script of `bash -c '<script>'`.
+ * @param {string} program
  * @param {string[]} args
+ * @returns {string | undefined}
  */
-function readGit(cwd, args) {
-    try {
-        const options = /** @type {const} */ ({ cwd, encoding: "utf8", stdio: "pipe" });
-        return execFileSync("git", args, options).trim();
-    } catch {
-        return "";
-    }
-}
-
-/** @type {BranchesIn} */
-function readBranches(folder) {
-    const base = readGit(folder, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
-    return {
-        current: readGit(folder, ["branch", "--show-current"]),
-        base: base.replace(/^origin\//, ""),
-    };
+function reasonForShell(program, args) {
+    if (!SHELLS.has(program)) return undefined;
+    const option = args.findIndex((word) => /^-\w*c$/.test(word));
+    const script = option === -1 ? undefined : args[option + 1];
+    return script && reasonToAsk(script);
 }
 
 async function main() {
     let input = "";
     for await (const chunk of process.stdin) input += chunk;
-    const { tool_input: toolInput, cwd } = JSON.parse(input);
-    const start = cwd ?? process.cwd();
-    const reason = reasonToAsk(toolInput?.command ?? "", (folder) =>
-        readBranches(resolve(start, folder)),
-    );
+    const reason = reasonToAsk(JSON.parse(input).tool_input?.command ?? "");
     if (!reason) return;
     const answer = {
         hookSpecificOutput: {
