@@ -18,7 +18,7 @@ const WORKER_TYPE = /^factory:/;
 const AT_WORK = new Set(["pending", "running", "waiting"]);
 
 // Change the tag when the shape of a view changes, because an old one outlives a reload.
-const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-2" });
+const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-3" });
 const hiddenRow = atom({ plugin: "factory", key: "hiddenRow" } as const, null);
 const unfolded = atom({ plugin: "factory", key: "unfolded" } as const, []);
 

@@ -7,6 +7,7 @@ import { DELIVERY } from "./blueprint.mjs";
 /** @typedef {import("./blueprint.mjs").Stage} Stage */
 /** @typedef {import("../types/index.d.ts").IssueStatus} IssueStatus */
 /** @typedef {import("../types/index.d.ts").Step} Step */
+/** @typedef {import("../types/index.d.ts").Graph} Graph */
 /** @typedef {import("../types/index.d.ts").Summary} Summary */
 /** @typedef {import("../types/index.d.ts").IssueView} IssueView */
 /** @typedef {import("../types/index.d.ts").View} View */
@@ -43,6 +44,7 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {string} [stage] The id of the stage it is at, or was at last.
  * @property {number} since When that stage started or ended, in milliseconds.
  * @property {Record<string, Visit>} visits By the id of the stage.
+ * @property {string[]} path The ids of the stages inside Delivery, one for each round, in their order.
  */
 
 /**
@@ -51,6 +53,7 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {boolean} isEnded
  * @property {string} [stage] The id of an outer stage that looks at several issues at once.
  * @property {number} since When `stage` started, in milliseconds.
+ * @property {Record<string, Visit>} visits To such stages since the last delivery, by their id.
  * @property {number} start When the run began, in milliseconds.
  * @property {number} lastEvent In milliseconds.
  */
@@ -100,7 +103,7 @@ export function readLines(text) {
  */
 export function followRun(lines, stages, repositoryUrl) {
     /** @type {RunProgress} */
-    const run = { issues: [], isEnded: false, since: 0, start: 0, lastEvent: 0 };
+    const run = { issues: [], isEnded: false, since: 0, visits: {}, start: 0, lastEvent: 0 };
     const innerStages = new Set(stages.filter(({ isInner }) => isInner).map(({ id }) => id));
     /** @type {Map<number, string | undefined>} The results as the notes had them before. */
     const noted = new Map();
@@ -112,10 +115,12 @@ export function followRun(lines, stages, repositoryUrl) {
             readQueue(run, line, noted, time);
         } else if (line.issue === undefined) {
             Object.assign(run, { stage: line.stage, since: time, isEnded: false });
+            endVisits(run, time);
+            if (line.stage) visit(run, line.stage, time);
         } else if (line.stage) {
             const issue = findOrAdd(run, line.issue, repositoryUrl);
             if (line.event === "start") run.isEnded = false;
-            if (line.stage === DELIVERY) followDelivery(run, issue, line, time);
+            if (line.stage === DELIVERY) followDelivery(run, issue, line, time, innerStages);
             else followStage(issue, line, line.stage, time, innerStages);
             if (line.pr) issue.pr = line.pr;
         }
@@ -132,7 +137,7 @@ export function followRun(lines, stages, repositoryUrl) {
 function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
     const isNewRun = run.isEnded && !isEnded;
     if (isNewRun) {
-        Object.assign(run, { issues: [], start: time });
+        Object.assign(run, { issues: [], visits: {}, start: time });
         noted.clear();
     }
     const queued = issues.map(({ number, title, url, result }) => {
@@ -147,7 +152,9 @@ function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
     const others = run.issues.filter((issue) => !queued.includes(issue) && issue.visits[DELIVERY]);
     run.issues = [...others, ...queued];
     run.isEnded = isEnded;
-    if (isEnded) run.stage = undefined;
+    if (!isEnded) return;
+    run.stage = undefined;
+    endVisits(run, time);
 }
 
 /**
@@ -155,8 +162,9 @@ function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
  * @param {IssueProgress} issue
  * @param {LogLine} line
  * @param {number} time
+ * @param {Set<string>} innerStages
  */
-function followDelivery(run, issue, { event, result, agent }, time) {
+function followDelivery(run, issue, { event, result, agent }, time, innerStages) {
     if (event === "end") {
         // An orchestrator that waits for checks also ends, but has no result yet.
         if (result) finish(issue, result, time);
@@ -168,10 +176,23 @@ function followDelivery(run, issue, { event, result, agent }, time) {
             other.status = "stopped";
         }
     }
-    run.stage = undefined;
-    if (!agent) Object.assign(issue, { visits: {}, stage: undefined, since: time });
+    Object.assign(run, { stage: undefined, visits: {} });
+    if (!agent) startOver(issue, innerStages, time);
     Object.assign(issue, { status: "running", result: undefined });
     visit(issue, DELIVERY, time);
+}
+
+/**
+ * A new orchestrator begins with the first stage again. Clarify came before it, and still counts.
+ * @param {IssueProgress} issue
+ * @param {Set<string>} innerStages
+ * @param {number} time
+ */
+function startOver(issue, innerStages, time) {
+    const visits = Object.fromEntries(
+        Object.entries(issue.visits).filter(([id]) => id !== DELIVERY && !innerStages.has(id)),
+    );
+    Object.assign(issue, { visits, path: [], stage: undefined, since: time });
 }
 
 /**
@@ -200,20 +221,21 @@ function followStage(issue, { event, result }, stage, time, innerStages) {
         if (before && other !== DELIVERY) endVisit(before, time);
     }
     visit(issue, stage, time, isNewRound);
+    if (isNewRound && innerStages.has(stage)) issue.path.push(stage);
     Object.assign(issue, { stage, since: time, status: "running", result: undefined });
 }
 
 /**
- * @param {IssueProgress} issue
+ * @param {Pick<IssueProgress, "visits">} owner An issue, or the run.
  * @param {string} stage
  * @param {number} time
  * @param {boolean} [isNewRound]
  */
-function visit(issue, stage, time, isNewRound = true) {
-    const before = issue.visits[stage];
+function visit(owner, stage, time, isNewRound = true) {
+    const before = owner.visits[stage];
     if (before) endVisit(before, time);
     const rounds = (before?.rounds ?? 0) + (isNewRound ? 1 : 0);
-    issue.visits[stage] = { rounds, since: time, spent: before?.spent ?? 0, isRunning: true };
+    owner.visits[stage] = { rounds, since: time, spent: before?.spent ?? 0, isRunning: true };
 }
 
 /**
@@ -226,12 +248,20 @@ function endVisit(visited, time) {
 }
 
 /**
+ * @param {Pick<IssueProgress, "visits">} owner
+ * @param {number} time
+ */
+function endVisits({ visits }, time) {
+    for (const visited of Object.values(visits)) endVisit(visited, time);
+}
+
+/**
  * @param {IssueProgress} issue
  * @param {string} result
  * @param {number} time
  */
 function finish(issue, result, time) {
-    for (const visited of Object.values(issue.visits)) endVisit(visited, time);
+    endVisits(issue, time);
     const status = result === DONE ? "finished" : "waiting";
     Object.assign(issue, { status, result, since: time });
 }
@@ -256,7 +286,7 @@ function findOrAdd(run, number, repositoryUrl) {
  * @returns {IssueProgress}
  */
 function newIssue(number, url) {
-    return { number, title: "", url, status: "queued", since: 0, visits: {} };
+    return { number, title: "", url, status: "queued", since: 0, visits: {}, path: [] };
 }
 
 /**
@@ -282,12 +312,14 @@ export function createView(run, stages, session) {
         isGoingOn: session.isAlive && !run.isEnded,
         summary: summarize(run, session),
         outerStage: describeOuterStage(run, stages, session),
+        graph: isBetweenIssues(run) ? describeRunGraph(run, stages, session) : undefined,
         issues: run.issues.map((issue) => {
             const { number, title, url, pr } = issue;
             const status = statusOf(issue, session);
             const steps = listSteps(issue, stages, session);
             const text = describeIssue(issue, stages, session);
-            return { number, title, url, pr, status, steps, ...text };
+            const graph = issue.visits[DELIVERY] && describeGraph(run, issue, stages, session);
+            return { number, title, url, pr, status, steps, graph, ...text };
         }),
     };
 }
@@ -353,19 +385,234 @@ function listSteps(issue, stages, session) {
     if (!issue.visits[DELIVERY]) return [];
     const steps = stages.filter(({ isInner, kind }) => isInner && kind === "work");
     const last = steps.findLastIndex(({ id }) => issue.visits[id]);
-    const isRunning = statusOf(issue, session) === "running";
-    return steps.map(({ id, name }, index) => {
-        const visited = issue.visits[id];
-        if (!visited) {
-            // An issue that waits for the human can still go on with the stages after the last one.
-            const isSkipped = issue.status === "finished" || index < last;
-            return { name, state: isSkipped ? "skipped" : "ahead", rounds: 0 };
-        }
-        const { rounds, result } = visited;
-        const time = describeTimeSpent(visited, isRunning ? session.now : undefined);
-        const state = !visited.isRunning ? "finished" : isRunning ? "running" : "paused";
-        return { name, state, time, rounds, result };
+    const status = statusOf(issue, session);
+    return steps.map((stage, index) => {
+        const visited = issue.visits[stage.id];
+        if (visited) return describeVisit(stage, visited, status === "running", session);
+        // An issue that waits for the human can still go on with the stages after the last one.
+        return unvisited(stage, status === "finished" || index < last);
     });
+}
+
+/**
+ * @param {Stage} stage
+ * @param {Visit} visited
+ * @param {boolean} isActive Whether somebody is at work on what the stage belongs to.
+ * @param {Session} session
+ * @returns {Step}
+ */
+function describeVisit({ id, name }, visited, isActive, session) {
+    const { rounds, result, isRunning } = visited;
+    const time = describeTimeSpent(visited, isActive ? session.now : undefined);
+    const state = isRunning ? stateOfOngoing(isActive, session) : "finished";
+    return { id, name, state, time, rounds, result };
+}
+
+/**
+ * @param {boolean} isActive
+ * @param {Session} session
+ * @returns {Step["state"]}
+ */
+function stateOfOngoing(isActive, { isAsking }) {
+    if (!isActive) return "paused";
+    return isAsking ? "waiting" : "running";
+}
+
+/**
+ * @param {Stage} stage
+ * @param {boolean} isSkipped Whether the run can't come to it anymore.
+ * @returns {Step}
+ */
+function unvisited({ id, name }, isSkipped) {
+    return { id, name, state: isSkipped ? "skipped" : "ahead", rounds: 0 };
+}
+
+/**
+ * Whether no orchestrator is at work, although the run goes on: before the first issue, after the last
+ * one, and while a stage looks at several issues at once.
+ * @param {RunProgress} run
+ */
+function isBetweenIssues({ issues, isEnded, stage }) {
+    if (isEnded || issues.length === 0) return false;
+    return (
+        Boolean(stage) ||
+        !issues.some(({ status, visits }) => status === "running" && visits[DELIVERY])
+    );
+}
+
+/**
+ * The graph of the run, whose stages inside Delivery have no state, as each issue has its own.
+ * @param {RunProgress} run
+ * @param {Stage[]} stages
+ * @param {Session} session
+ * @returns {Graph}
+ */
+function describeRunGraph(run, stages, session) {
+    const steps = listOuterSteps(run, run.issues, stages, session);
+    const last = steps.findLast(({ state }) => state === "finished");
+    // The human gets the questions of Clarify after its last worker has ended.
+    if (session.isAsking && last && !steps.some(isCurrent)) last.state = "waiting";
+    return { steps, taken: countTransitions(reached(steps)) };
+}
+
+/**
+ * @param {RunProgress} run
+ * @param {IssueProgress} issue
+ * @param {Stage[]} stages
+ * @param {Session} session
+ * @returns {Graph}
+ */
+function describeGraph(run, issue, stages, session) {
+    const outer = listOuterSteps(run, [issue], stages, session);
+    const inner = [
+        ...listInner(stages, "start").map((stage) => describeFirst(stage, issue, session)),
+        ...listSteps(issue, stages, session),
+        ...listInner(stages, "end").map((stage) => describeLast(stage, issue)),
+    ];
+    const path = [
+        ...listInner(stages, "start").map(({ id }) => id),
+        ...issue.path,
+        ...(issue.result === undefined ? [] : listInner(stages, "end").map(({ id }) => id)),
+    ];
+    return {
+        steps: [...outer, ...inner],
+        taken: { ...countTransitions(reached(outer)), ...countTransitions(path) },
+    };
+}
+
+/**
+ * @param {Stage[]} stages
+ * @param {string} kind
+ */
+function listInner(stages, kind) {
+    return stages.filter((stage) => stage.isInner && stage.kind === kind);
+}
+
+/**
+ * The orchestrator itself is at work in the first stage, until it starts a worker.
+ * @param {Stage} stage
+ * @param {IssueProgress} issue
+ * @param {Session} session
+ * @returns {Step}
+ */
+function describeFirst({ id, name }, issue, session) {
+    const isLeft = issue.path.length > 0 || issue.result !== undefined;
+    const state = isLeft ? "finished" : stateOfDelivery(statusOf(issue, session), session);
+    return { id, name, state, rounds: 0 };
+}
+
+/**
+ * @param {Stage} stage
+ * @param {IssueProgress} issue
+ * @returns {Step}
+ */
+function describeLast({ id, name }, { status }) {
+    const state = status === "finished" || status === "waiting" ? status : "ahead";
+    return { id, name, state, rounds: 0 };
+}
+
+/**
+ * @param {IssueStatus} status
+ * @param {Session} session
+ * @returns {Step["state"]}
+ */
+function stateOfDelivery(status, session) {
+    if (status === "running") return stateOfOngoing(true, session);
+    if (status === "stopped") return "paused";
+    return status === "queued" ? "ahead" : status;
+}
+
+/**
+ * The stages around the issues, and Delivery as one of them.
+ * @param {RunProgress} run
+ * @param {IssueProgress[]} issues The ones that the graph is about.
+ * @param {Stage[]} stages
+ * @param {Session} session
+ * @returns {Step[]}
+ */
+function listOuterSteps(run, issues, stages, session) {
+    const outer = stages.filter(({ isInner }) => !isInner);
+    const visits = outer.map(({ id }) => longestVisit([...issues, run], id));
+    const last = visits.findLastIndex(Boolean);
+    return outer.map((stage, index) => {
+        const { id, name, kind } = stage;
+        const visited = visits[index];
+        if (kind === "start") return { id, name, state: "finished", rounds: 0 };
+        if (kind === "end")
+            return { id, name, state: run.isEnded ? "finished" : "ahead", rounds: 0 };
+        if (!visited) return unvisited(stage, run.isEnded || index < last);
+        if (id === DELIVERY) return describeDelivery(stage, issues, visited, session);
+        const step = describeVisit(stage, visited, session.isAlive, session);
+        // Each of several issues has a result of its own.
+        return issues.length === 1 ? step : { ...step, result: undefined };
+    });
+}
+
+/**
+ * @param {Stage} stage
+ * @param {IssueProgress[]} issues
+ * @param {Visit} visited
+ * @param {Session} session
+ * @returns {Step}
+ */
+function describeDelivery({ id, name }, issues, visited, session) {
+    const [issue, ...others] = issues;
+    // Several issues are in several states, and none of them is at work.
+    if (!issue || others.length > 0) return { id, name, state: "finished", rounds: 0 };
+    const status = statusOf(issue, session);
+    const time = describeTimeSpent(visited, status === "running" ? session.now : undefined);
+    return {
+        id,
+        name,
+        state: stateOfDelivery(status, session),
+        time,
+        rounds: 0,
+        result: issue.result,
+    };
+}
+
+/**
+ * Several workers clarify at the same time, so their times don't add up.
+ * @param {Pick<IssueProgress, "visits">[]} owners
+ * @param {string} stage
+ * @returns {Visit | undefined}
+ */
+function longestVisit(owners, stage) {
+    const visits = owners.flatMap(({ visits: all }) => all[stage] ?? []);
+    const running = visits.filter(({ isRunning }) => isRunning);
+    if (running.length > 0) return running.toSorted((a, b) => a.since - b.since)[0];
+    return visits.toSorted((a, b) => b.spent - a.spent)[0];
+}
+
+/** @param {Step} step */
+function isCurrent({ state }) {
+    return state === "running" || state === "paused" || state === "waiting";
+}
+
+/**
+ * The ids of the stages that the run came to.
+ * @param {Step[]} steps
+ */
+function reached(steps) {
+    return steps
+        .filter(({ state }) => state !== "ahead" && state !== "skipped")
+        .map(({ id }) => id);
+}
+
+/**
+ * @param {string[]} path The ids of stages.
+ * @returns {Record<string, number>} By the id of the transition from one to the next.
+ */
+function countTransitions(path) {
+    /** @type {Record<string, number>} */
+    const taken = {};
+    for (const [index, to] of path.entries()) {
+        const from = path[index - 1];
+        if (from === undefined) continue;
+        const id = `${from}->${to}`;
+        taken[id] = (taken[id] ?? 0) + 1;
+    }
+    return taken;
 }
 
 /**

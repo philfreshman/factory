@@ -26,6 +26,7 @@ const STEP_LOOKS = {
     finished: { symbol: "✓", color: "success", words: "" },
     running: { symbol: "●", color: "suggestion", words: "running" },
     paused: { symbol: "‖", color: "warning", words: "paused" },
+    waiting: { symbol: "?", color: "warning", words: "waiting for you" },
     skipped: { symbol: "–", color: "subtle", words: "skipped" },
     ahead: { symbol: "○", color: TRACK_COLOR, words: "not reached" },
 } as const;

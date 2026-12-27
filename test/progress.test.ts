@@ -179,6 +179,7 @@ describe("an issue", () => {
         const [issue] = show(lines).issues;
         expect(issue?.time).toBe("7 min");
         expect(issue?.steps.find(({ name }) => name === "Implement")).toEqual({
+            id: "implement",
             name: "Implement",
             state: "finished",
             time: "2 min",
@@ -255,6 +256,179 @@ describe("an issue", () => {
             "Start",
         ]);
         expect(statesOf(lines).Implement).toBe("paused");
+    });
+});
+
+describe("the graph of an issue", () => {
+    const graphOf = (lines: LogLine[], session = {}) => show(lines, session).issues[0]?.graph;
+    const stateIn = (lines: LogLine[], session = {}) =>
+        Object.fromEntries(
+            (graphOf(lines, session)?.steps ?? []).map(({ id, state }) => [id, state]),
+        );
+    const intoReview = [
+        start("clarify"),
+        end("clarify", "implement"),
+        queue({ 64: undefined }),
+        start("delivery"),
+        start("triage"),
+        end("triage", "implement"),
+        start("implement"),
+        end("implement", "pushed"),
+        start("review"),
+    ];
+
+    test("has a state for every stage of the blueprint", () => {
+        expect(stateIn(log(...intoReview))).toEqual({
+            start: "finished",
+            clarify: "finished",
+            delivery: "running",
+            "delivery-start": "finished",
+            triage: "finished",
+            plan: "skipped",
+            implement: "finished",
+            review: "running",
+            recap: "ahead",
+            refine: "ahead",
+            land: "ahead",
+            "delivery-end": "ahead",
+            "batch-recap": "ahead",
+            "batch-refine": "ahead",
+            end: "ahead",
+        });
+    });
+
+    test("counts how often the issue took each transition", () => {
+        const lines = log(
+            ...intoReview,
+            end("review", "changes"),
+            start("implement"),
+            end("implement", "pushed"),
+            start("review"),
+        );
+        expect(graphOf(lines)?.taken).toEqual({
+            "start->clarify": 1,
+            "clarify->delivery": 1,
+            "delivery-start->triage": 1,
+            "triage->implement": 1,
+            "implement->review": 2,
+            "review->implement": 1,
+        });
+    });
+
+    test("is at the start until the first worker starts", () => {
+        const lines = log(start("delivery"));
+        expect(stateIn(lines)).toMatchObject({ clarify: "skipped", "delivery-start": "running" });
+        expect(graphOf(lines)?.taken).not.toHaveProperty("clarify->delivery");
+    });
+
+    test("shows an interrupted stage as paused", () => {
+        const lines = log(...intoReview);
+        expect(stateIn(lines, { isAlive: false })).toMatchObject({
+            delivery: "paused",
+            review: "paused",
+        });
+    });
+
+    test("shows that a question of the current stage waits for the human", () => {
+        const lines = log(...intoReview);
+        expect(stateIn(lines, { isAsking: true })).toMatchObject({
+            delivery: "waiting",
+            review: "waiting",
+            implement: "finished",
+        });
+    });
+
+    test("ends with what the human has to do", () => {
+        const lines = log(...intoReview, start("land"), end("delivery", "ready"));
+        expect(stateIn(lines)).toMatchObject({ delivery: "waiting", "delivery-end": "waiting" });
+        expect(graphOf(lines)?.taken).toMatchObject({ "land->delivery-end": 1 });
+    });
+
+    test("ends when the change is merged", () => {
+        const lines = log(
+            ...intoReview,
+            start("land"),
+            end("delivery", "merged"),
+            queue({ 64: "merged" }, true),
+        );
+        expect(stateIn(lines)).toMatchObject({
+            delivery: "finished",
+            refine: "skipped",
+            "delivery-end": "finished",
+            "batch-recap": "skipped",
+            end: "finished",
+        });
+    });
+
+    test("starts over with a new orchestrator, but keeps Clarify", () => {
+        const lines = log(...intoReview, end("delivery", "waiting"), start("delivery"));
+        expect(stateIn(lines)).toMatchObject({
+            clarify: "finished",
+            "delivery-start": "running",
+            review: "ahead",
+        });
+        expect(graphOf(lines)?.taken).toEqual({ "start->clarify": 1, "clarify->delivery": 1 });
+    });
+
+    test("is missing while the issue is queued", () => {
+        expect(graphOf(log(queue({ 64: undefined })))).toBeUndefined();
+    });
+});
+
+describe("the graph of the run", () => {
+    const stateIn = (lines: LogLine[], session = {}) =>
+        Object.fromEntries(
+            (show(lines, session).graph?.steps ?? []).map(({ id, state }) => [id, state]),
+        );
+    const batchRecap = { event: "start" as const, stage: "batch-recap" };
+    const batchRefine = { event: "start" as const, stage: "batch-refine" };
+
+    test("shows Clarify while its workers look at the issues", () => {
+        const lines = log(start("clarify", 64), start("clarify", 65), end("clarify", "plan", 64));
+        expect(stateIn(lines)).toEqual({
+            start: "finished",
+            clarify: "running",
+            delivery: "ahead",
+            "batch-recap": "ahead",
+            "batch-refine": "ahead",
+            end: "ahead",
+        });
+    });
+
+    test("waits for the answers to the questions of Clarify", () => {
+        const lines = log(start("clarify"), end("clarify", "blocked"));
+        expect(stateIn(lines, { isAsking: true }).clarify).toBe("waiting");
+    });
+
+    test("shows the stage that looks at several issues", () => {
+        const lines = log(
+            queue({ 64: undefined, 65: undefined }),
+            start("delivery"),
+            end("delivery", "merged"),
+            batchRecap,
+            batchRefine,
+        );
+        expect(stateIn(lines)).toMatchObject({
+            delivery: "finished",
+            "batch-recap": "finished",
+            "batch-refine": "running",
+        });
+        expect(show(lines).graph?.taken).toMatchObject({
+            "delivery->batch-recap": 1,
+            "batch-recap->batch-refine": 1,
+        });
+    });
+
+    test("gives way to the graph of the next issue, for which the batch is ahead again", () => {
+        const lines = log(start("delivery"), batchRecap, start("delivery", 65));
+        const view = show(lines);
+        expect(view.graph).toBeUndefined();
+        const steps = view.issues[1]?.graph?.steps ?? [];
+        expect(steps.find(({ id }) => id === "batch-recap")?.state).toBe("ahead");
+    });
+
+    test("is gone once the run has ended", () => {
+        expect(show(log(queue({ 64: "merged" }, true))).graph).toBeUndefined();
     });
 });
 
