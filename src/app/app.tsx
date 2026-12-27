@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import { AppSidebar } from "@/app/app-sidebar";
 import { crumbsOf } from "@/app/crumbs";
 import { FactoryProvider } from "@/app/factory-context";
@@ -14,8 +14,14 @@ import type { Route } from "@/lib/routes";
 import { Page } from "@/pages/page";
 import type { Factory } from "@/types";
 
+/** The collapsed width follows the spacing, so that the icons stay in the middle. */
+const SIDEBAR_WIDTHS = {
+    "--sidebar-width": "14rem",
+    "--sidebar-width-icon": "calc(var(--spacing) * 12)",
+} as CSSProperties;
+
 /** Below this width the open sidebar leaves too little room for the page. */
-const WIDE_ENOUGH_FOR_SIDEBAR = 1024;
+const WIDE_ENOUGH_FOR_SIDEBAR = 1152;
 
 const SIDEBAR_KEY = "factory-sidebar";
 
@@ -39,6 +45,7 @@ export function App({ factory }: { factory: Factory }) {
             <TooltipProvider>
                 <SidebarProvider
                     className="h-svh"
+                    style={SIDEBAR_WIDTHS}
                     open={isSidebarOpen}
                     onOpenChange={setIsSidebarOpen}
                 >

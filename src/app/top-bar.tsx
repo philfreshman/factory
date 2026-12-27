@@ -15,7 +15,7 @@ import { addressOf, HOME } from "@/lib/routes";
 
 export function TopBar({ crumbs }: { crumbs: Crumb[] }) {
     return (
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b px-3">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
             <SidebarTrigger />
             <Breadcrumb className="min-w-0 flex-1">
                 <BreadcrumbList className="flex-nowrap">

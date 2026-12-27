@@ -17,7 +17,6 @@ export function ThemeSwitch() {
     return (
         <ToggleGroup
             aria-label="Theme"
-            size="sm"
             spacing={0.5}
             value={[theme]}
             onValueChange={([next]) => {

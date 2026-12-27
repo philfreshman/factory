@@ -25,8 +25,8 @@ function CopyPrompt({ prompt }: { prompt: string }) {
     return (
         <div className="flex min-w-0 flex-col items-start gap-2">
             <Button
-                size="sm"
-                className="bg-accent text-accent-foreground hover:bg-accent/80"
+                size="lg"
+                className="bg-accent px-3.5 text-accent-foreground hover:bg-accent/80"
                 onClick={() => void copy(prompt).then(setOutcome)}
             >
                 <Icon data-icon="inline-start" />

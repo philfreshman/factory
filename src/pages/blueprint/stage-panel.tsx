@@ -53,7 +53,7 @@ function TextList({ title, texts }: { title: string; texts: string[] }) {
     return (
         texts.length > 0 && (
             <PanelSection title={title}>
-                <ul className="flex list-disc flex-col gap-1 pl-4 marker:text-muted-foreground">
+                <ul className="flex list-disc flex-col gap-1.5 pl-4 marker:text-muted-foreground">
                     {texts.map((text) => (
                         <li key={text}>
                             <InlineMarkdown text={text} />
@@ -70,7 +70,7 @@ function Gates({ transitions }: { transitions: Transition[] }) {
     return (
         gated.length > 0 && (
             <PanelSection title="Gates">
-                <ul className="flex flex-col gap-2">
+                <ul className="flex flex-col gap-3">
                     {gated.map((transition) => (
                         <li key={transition.id}>
                             <TransitionGate transition={transition} />
@@ -90,7 +90,7 @@ function Transitions({ title, transitions }: { title: string; transitions: Trans
                     {transitions.map((transition) => (
                         <li key={transition.id}>
                             <TransitionLink transition={transition} />
-                            <p className="pr-2 pl-8 text-xs text-muted-foreground">
+                            <p className="pr-2 pl-7.5 text-xs text-muted-foreground">
                                 <InlineMarkdown text={transition.when} />
                             </p>
                         </li>

@@ -5,6 +5,11 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+    /* A tenth less than by default, so that the larger root size enlarges the text but not the gaps. */
+    --spacing: 0.225rem;
+}
+
 @theme inline {
     /* The canvas of the blueprint and of the dependencies. */
     --color-canvas: var(--canvas);
@@ -160,5 +165,7 @@
     }
     html {
         @apply font-sans;
+        /* All text is in rem, so this makes it larger everywhere at once. */
+        font-size: 112.5%;
     }
 }

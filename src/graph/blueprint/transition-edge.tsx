@@ -92,7 +92,7 @@ function LimitText({ limit, rect }: { limit: number; rect: Rect }) {
                 y={rect.y + rect.height / 2}
                 textAnchor="end"
                 dominantBaseline="central"
-                className="fill-current text-[10px] font-medium"
+                className="fill-current text-[12.5px] font-medium"
             >
                 {limitText(limit)}
             </text>

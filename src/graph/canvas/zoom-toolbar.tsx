@@ -8,10 +8,10 @@ const ZOOM_DURATION_MS = 200;
 export function ZoomToolbar() {
     const { zoomIn, zoomOut, fitView } = useReactFlow();
     return (
-        <Panel position="bottom-right">
+        <Panel position="bottom-right" className="m-3">
             <fieldset
                 aria-label="Zoom"
-                className="flex gap-0.5 rounded-lg border bg-card p-1 text-card-foreground shadow-sm"
+                className="flex gap-1 rounded-xl border bg-card p-1 text-card-foreground shadow-sm"
             >
                 <ToolbarButton
                     label="Zoom out"
@@ -41,7 +41,7 @@ interface ToolbarButtonProps {
 
 function ToolbarButton({ label, icon: Icon, onClick }: ToolbarButtonProps) {
     return (
-        <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={onClick}>
+        <Button variant="ghost" size="icon" aria-label={label} title={label} onClick={onClick}>
             <Icon aria-hidden />
         </Button>
     );

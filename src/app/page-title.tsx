@@ -6,7 +6,7 @@ export function PageTitle({ children, className }: { children: ReactNode; classN
     return (
         <h1
             tabIndex={-1}
-            className={cn("text-xl font-semibold tracking-tight outline-none", className)}
+            className={cn("text-2xl font-semibold tracking-tight outline-none", className)}
         >
             {children}
         </h1>

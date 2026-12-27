@@ -8,7 +8,7 @@ const VISIBLE_FOCUS =
     "rounded-xl focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-foreground";
 
 const ACTIVE_TAB =
-    "text-muted-foreground data-active:bg-primary data-active:text-primary-foreground dark:data-active:bg-primary dark:data-active:text-primary-foreground";
+    "px-3 text-muted-foreground data-active:bg-primary data-active:text-primary-foreground dark:data-active:bg-primary dark:data-active:text-primary-foreground";
 
 interface DefinitionTextProps {
     definition: Definition;
@@ -21,7 +21,7 @@ export function DefinitionText({ definition, source }: DefinitionTextProps) {
     }
     return (
         <Tabs defaultValue="text" className="min-w-0 gap-4">
-            <TabsList aria-label="Show as">
+            <TabsList aria-label="Show as" className="group-data-horizontal/tabs:h-9">
                 <TabsTrigger value="text" className={ACTIVE_TAB}>
                     Text
                 </TabsTrigger>

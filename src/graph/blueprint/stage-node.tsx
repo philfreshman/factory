@@ -33,7 +33,7 @@ export function GroupNodeView({ data }: NodeProps<GroupNode>) {
             </div>
             {foreman && (
                 <p
-                    className="flex items-center px-3 text-[11px] text-muted-foreground"
+                    className="flex items-center px-3 text-[14px] text-muted-foreground"
                     style={{ height: GROUP_FOOTER_HEIGHT }}
                 >
                     <span className="truncate">Orchestrated by {foreman}</span>

@@ -2,7 +2,7 @@ import type { Transition } from "../../types";
 import { LABEL_GAP, LABEL_ICON_SIZE, LABEL_PADDING } from "./sizes";
 
 /** A little more than a digit or a letter needs at the size of the label. */
-const CHARACTER_WIDTH = 6;
+const CHARACTER_WIDTH = 7.5;
 
 export function limitText(limit: number): string {
     return `max ${limit}`;

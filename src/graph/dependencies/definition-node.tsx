@@ -35,11 +35,12 @@ export function DefinitionNodeView({ data }: NodeProps<DefinitionNode>) {
                 iconClass={KIND_COLOR[kind]}
                 name={name}
                 note={kind}
+                notePlace="below"
             />
         </CardFrame>
     );
 }
 
 export function HeadingNodeView({ data }: NodeProps<HeadingNode>) {
-    return <h2 className="text-xs font-medium text-muted-foreground">{data.text}</h2>;
+    return <h2 className="text-[15px] font-medium text-muted-foreground">{data.text}</h2>;
 }

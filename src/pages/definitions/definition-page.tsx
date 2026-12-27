@@ -15,7 +15,7 @@ export function DefinitionPage({ definition }: { definition: Definition }) {
     const description = tellingDescription(definition);
     const source = findFile(factory, definition.path)?.content ?? definition.body;
     return (
-        <div className="@container p-6">
+        <div className="@container p-5 sm:p-7">
             <div className="mx-auto flex max-w-5xl flex-col gap-6">
                 <DefinitionHeader definition={definition} description={description} />
                 <div className="grid gap-6 @2xl:grid-cols-[minmax(0,1fr)_17rem] @4xl:gap-10">
@@ -36,13 +36,13 @@ function DefinitionHeader({ definition, description }: DefinitionHeaderProps) {
     const { icon: Icon, one } = KINDS[definition.kind];
     return (
         <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2.5">
-                <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="flex items-center gap-3">
+                <Icon className="size-6 shrink-0 text-muted-foreground" aria-hidden />
                 <PageTitle className="wrap-anywhere">{definition.name}</PageTitle>
                 <span className="text-sm text-muted-foreground">{one}</span>
             </div>
             {description && (
-                <p className="max-w-prose text-sm/6 text-muted-foreground">
+                <p className="max-w-prose text-sm/relaxed text-muted-foreground">
                     <InlineMarkdown text={description} />
                 </p>
             )}

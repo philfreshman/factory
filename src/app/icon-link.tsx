@@ -26,7 +26,6 @@ export function IconLink({
             href={address}
             aria-current={isCurrent ? "page" : undefined}
             variant="ghost"
-            size="sm"
             className="w-full min-w-0 justify-start focus-visible:ring-ring aria-[current=page]:border-selected aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
         >
             <Icon data-icon="inline-start" className={isCurrent ? undefined : iconClassName} />

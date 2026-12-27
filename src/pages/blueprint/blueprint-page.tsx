@@ -71,9 +71,8 @@ function ViewSwitch({ view, selection }: BlueprintPageProps) {
     return (
         <ToggleGroup
             aria-label="Show as"
-            size="sm"
             spacing={0.5}
-            className="border bg-card p-0.5 shadow-sm"
+            className="border bg-card p-1 shadow-sm"
             value={[view]}
             onValueChange={([next]) => {
                 // Pressing the active choice again would leave none.

@@ -6,26 +6,42 @@ interface CardFaceProps {
     icon: LucideIcon;
     iconClass?: string;
     name: string;
-    /** The small text at the right. */
+    /** A small text about it. */
     note?: string;
+    /** Below the name, the note leaves a narrow card its whole width for the name. */
+    notePlace?: "beside" | "below";
 }
 
-/** Icon and name at the left, a small note at the right. */
-export function CardFace({ icon: Icon, iconClass, name, note }: CardFaceProps) {
+/** Icon and name at the left, and a small note at the right or below the name. */
+export function CardFace({
+    icon: Icon,
+    iconClass,
+    name,
+    note,
+    notePlace = "beside",
+}: CardFaceProps) {
+    const isBelow = notePlace === "below";
     return (
-        <div className="flex min-w-0 items-center gap-2 px-3">
-            <Icon aria-hidden className={cn("size-3.5 shrink-0", iconClass)} />
-            <span className="truncate text-[13px] font-semibold" title={name}>
-                {name}
-            </span>
-            {note && (
-                <span
-                    className="ml-auto min-w-0 shrink-3 truncate pl-1 text-[11px] text-muted-foreground"
-                    title={note}
-                >
-                    {note}
+        <div className="flex min-w-0 items-center gap-2.5 px-3">
+            <Icon aria-hidden className={cn("size-4 shrink-0", iconClass)} />
+            <div
+                className={cn(
+                    "flex min-w-0 flex-1",
+                    isBelow ? "flex-col" : "items-center justify-between gap-2",
+                )}
+            >
+                <span className="truncate text-[17px]/[21px] font-semibold" title={name}>
+                    {name}
                 </span>
-            )}
+                {note && (
+                    <span
+                        className="min-w-0 shrink-3 truncate text-[14px]/[17px] text-muted-foreground"
+                        title={note}
+                    >
+                        {note}
+                    </span>
+                )}
+            </div>
         </div>
     );
 }
@@ -63,7 +79,7 @@ export function CardFrame({ isSelected, className, children }: CardFrameProps) {
     return (
         <div
             className={cn(
-                "flex size-full flex-col rounded-lg border bg-card text-foreground",
+                "flex size-full flex-col rounded-xl border bg-card text-foreground",
                 isSelected ? "border-selected ring-4 ring-accent" : "border-edge/60",
                 className,
             )}
