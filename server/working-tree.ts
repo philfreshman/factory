@@ -17,6 +17,8 @@ const PLAIN_DIFF = ["--no-ext-diff", "--no-textconv", "--no-color", "--no-rename
 export interface Snapshot {
     /** The commit that was checked out. */
     head: string;
+    /** Empty when no branch is checked out. */
+    branch: string;
     /** The name that git gives to exactly this content. */
     tree: string;
 }
@@ -58,10 +60,11 @@ export async function takeSnapshot(root: string): Promise<Snapshot> {
     const ownIndex = { GIT_INDEX_FILE: join(folder, "index") };
     try {
         const head = (await git(["rev-parse", "HEAD"])).trim();
+        const branch = (await git(["branch", "--show-current"])).trim();
         // Starts with the commit, because it can hold files that are ignored by now.
         await git(["read-tree", head], ownIndex);
         await git(["add", "--all", "."], ownIndex);
-        return { head, tree: (await git(["write-tree"], ownIndex)).trim() };
+        return { head, branch, tree: (await git(["write-tree"], ownIndex)).trim() };
     } finally {
         await rm(folder, { recursive: true, force: true });
     }
@@ -83,11 +86,16 @@ export async function diffBetween(root: string, from: Snapshot, to: Snapshot): P
 /** Refuses if anything changed after `snapshot`, because that is the work of the person. */
 export async function requireUnchanged(root: string, snapshot: Snapshot): Promise<void> {
     const now = await takeSnapshot(root);
-    if (now.head !== snapshot.head || now.tree !== snapshot.tree) {
+    if (!isSamePlace(now, snapshot) || now.tree !== snapshot.tree) {
         throw new Refusal(
             "Files changed after Claude Code stopped. Keep or discard this change before you ask for more.",
         );
     }
+}
+
+/** A new branch starts at the same commit, so the commit alone doesn't tell. */
+function isSamePlace(a: Snapshot, b: Snapshot): boolean {
+    return a.head === b.head && a.branch === b.branch;
 }
 
 /**
@@ -96,7 +104,7 @@ export async function requireUnchanged(root: string, snapshot: Snapshot): Promis
  */
 export async function revert(root: string, from: Snapshot, to: Snapshot): Promise<void> {
     const now = await takeSnapshot(root);
-    if (now.head !== from.head) {
+    if (!isSamePlace(now, from)) {
         throw new Refusal(
             "The commit or the branch changed since the start, so the app can't discard this. Undo it with git.",
         );

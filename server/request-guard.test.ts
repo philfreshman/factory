@@ -3,11 +3,24 @@ import { expect, it } from "vitest";
 import { isFromOwnPage } from "./request-guard.ts";
 
 const HOST = "localhost:5173";
+const HERE = { remoteAddress: "127.0.0.1" };
+const OWN_PAGE = { method: "POST", headers: { host: HOST, origin: `http://${HOST}` } };
 
 it.each([HOST, "127.0.0.1:4000"])("lets the page at %s in", (host) => {
-    expect(isFromOwnPage({ method: "POST", headers: { host, origin: `http://${host}` } })).toBe(
-        true,
-    );
+    const headers = { host, origin: `http://${host}` };
+    expect(isFromOwnPage({ method: "POST", headers, socket: HERE })).toBe(true);
+});
+
+it.each([
+    ["127.0.0.1", true],
+    ["::1", true],
+    ["::ffff:127.0.0.1", true],
+    ["192.168.1.5", false],
+    ["::ffff:192.168.1.5", false],
+    ["fe80::1", false],
+    [undefined, false],
+])("checks that a request from %s comes from this computer", (remoteAddress, isLocal) => {
+    expect(isFromOwnPage({ ...OWN_PAGE, socket: { remoteAddress } })).toBe(isLocal);
 });
 
 it.each([
@@ -32,5 +45,5 @@ it.each([
     ["an address in the network", "POST", "192.168.1.5:5173", "http://192.168.1.5:5173"],
     ["a request without a host", "POST", undefined, "http://"],
 ])("refuses %s", (_name, method, host, origin) => {
-    expect(isFromOwnPage({ method, headers: { host, origin } })).toBe(false);
+    expect(isFromOwnPage({ method, headers: { host, origin }, socket: HERE })).toBe(false);
 });

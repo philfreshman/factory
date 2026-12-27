@@ -10,8 +10,8 @@ import {
 
 const API_PATH = "/api";
 /**
- * Vite starts itself again when its config or a file that it imports changes, and Claude Code can
- * change those. The change goes on, so what is known about it is kept where the next server finds it.
+ * Vite starts itself again when its config or a file that it imports changes, which can happen while
+ * Claude Code works. The change goes on, so what is known about it is kept where the next server finds it.
  * Not the session itself: its code would be the one from before, which may not understand the app.
  */
 const MEMORIES = Symbol.for("factory.change-memories");

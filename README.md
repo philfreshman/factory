@@ -16,14 +16,14 @@ The app draws the blueprint and shows every agent, skill, rule and hook, with wh
 
 ## Change the factory
 
-Select a stage, an agent, a skill, a rule or a hook in the app, press "Change in Claude Code" and say what should change. Below the text you choose the model and how much it thinks. Claude Code edits the files, and the app shows its answer and the diff. Answer to go on, or decide:
+Select a stage, an agent, a skill, a rule or a hook in the app, press "Change in Claude Code" and say what should change. Below the text you choose the model and how much it thinks. Claude Code edits files in `plugin/` and `test/`, and the app shows its answer and the diff. Answer to go on, or decide:
 
 - **Keep** leaves the change in your files, uncommitted.
 - **Discard** takes back what Claude Code changed, after a question.
 
 The app has no editor of its own. It needs [Claude Code](https://code.claude.com), signed in, and it starts only when everything is committed, so that a discard can't destroy your work. Don't edit files while Claude Code works, because the app can't tell your edits from its own.
 
-This works only with `bun run dev` on your own computer. Don't start it with `--host`: whoever reaches the server could start Claude Code. In a build, the button copies the start of a prompt instead.
+This works only with `bun run dev`, opened on the same computer. With `--host`, other computers can see the app but can't start Claude Code. In a build, the button copies the start of a prompt instead.
 
 You can also open Claude Code in this folder and say there what should change.
 

@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 import { createRepository, writeInto } from "../model/temporary-factory.ts";
 import type { ChangeRequest } from "../src/change-types.ts";
 import { createChangeSession } from "./change-session.ts";
+import { DENIED_TOOLS } from "./claude-process.ts";
 import {
     commitAll,
     createGitRepository,
@@ -57,7 +58,7 @@ async function review(claude: string, files = PROJECT) {
     return { fake, root, session, state };
 }
 
-it("starts Claude Code with the skill, in a mode that only edits", async () => {
+it("starts Claude Code with the skill, and allows only edits of the factory", async () => {
     const { fake, state } = await review(`result("Done.");`);
     expect(await fake.readArguments()).toEqual([
         "-p",
@@ -70,9 +71,13 @@ it("starts Claude Code with the skill, in a mode that only edits", async () => {
         "stream-json",
         "--verbose",
         "--permission-mode",
-        "acceptEdits",
+        "dontAsk",
         "--allowedTools",
+        "Edit(/plugin/**)",
+        "Edit(/test/**)",
         "Bash(bun run check:factory)",
+        "--disallowedTools",
+        ...DENIED_TOOLS,
         "--append-system-prompt",
         expect.stringContaining("Leave the edits uncommitted"),
     ]);
@@ -158,6 +163,15 @@ it("doesn't discard after a commit", async () => {
     expect(await readRule(root)).toBe("# Changed\n");
 });
 
+it("doesn't discard on another branch, also when its commit is the same", async () => {
+    const { root, session } = await review(`
+        require("node:child_process").execFileSync("git", ["switch", "--quiet", "--create", "other"]);
+        ${CHANGE_FILES}
+    `);
+    await expect(session.discard()).rejects.toThrow("The commit or the branch changed");
+    expect(await readRule(root)).toBe("# Changed\n");
+});
+
 it("doesn't go on when the person changed a file since", async () => {
     const { root, session } = await review(CHANGE_FILES);
     await writeInto(root, "notes.md", "Mine, changed\n");
@@ -233,6 +247,19 @@ it("says how to get Claude Code when it is missing", async () => {
     } finally {
         vi.unstubAllEnvs();
     }
+});
+
+it("can go on after a start that failed at once", async () => {
+    await installFakeClaude(`result("Done.");`);
+    const session = createChangeSession(await createGitRepository(PROJECT));
+    // No program can get this character in an argument.
+    await session.start(ask("a\0b"));
+    const failed = await untilStatus(session, "review");
+    expect(failed.entries.at(-1)?.text).toContain("Claude Code didn't start");
+
+    await session.start(ask("Change it"));
+    const state = await untilStatus(session, "review");
+    expect(state.entries.at(-1)).toEqual({ kind: "answer", text: "Done." });
 });
 
 it("reads events that arrive in pieces, with any character", async () => {
