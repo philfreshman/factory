@@ -1,13 +1,13 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 import { PageTitle } from "@/app/page-title";
+import { useSidePanel } from "@/app/side-panel-context";
 import { Button } from "@/components/ui/button";
 
 interface CanvasPageProps {
     title: string;
     panelLabel: string;
-    /** What is selected. A new selection opens the panel, because it is shown there. */
     selected: string | null;
     toolbar?: ReactNode;
     panel: ReactNode;
@@ -25,12 +25,7 @@ export function CanvasPage({
     panel,
     children,
 }: CanvasPageProps) {
-    const [isOpen, setIsOpen] = useState(true);
-    const [shown, setShown] = useState(selected);
-    if (shown !== selected) {
-        setShown(selected);
-        setIsOpen(isOpen || selected !== null);
-    }
+    const { isOpen, setIsOpen } = useSidePanel();
     const panelElement = useFocusWhenLost(selected);
     const Icon = isOpen ? PanelRightCloseIcon : PanelRightOpenIcon;
     return (

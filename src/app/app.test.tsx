@@ -23,6 +23,7 @@ vi.mock("@/graph/dependency-graph", () => ({
 
 beforeEach(() => {
     window.location.hash = "";
+    localStorage.clear();
 });
 
 afterEach(() => {
@@ -134,6 +135,65 @@ describe("blueprint", () => {
         expect(await screen.findByText("name: sample")).toBeTruthy();
         expect(window.location.hash).toBe("#/blueprint/stage/build?view=source");
         expect(linkIn(panel(), "Overview")).toBe("#/blueprint?view=source");
+    });
+});
+
+describe("what is open", () => {
+    const reload = () => {
+        cleanup();
+        render(<App factory={fixture} />);
+    };
+    const sidebar = () => document.querySelector<HTMLElement>("[data-slot=sidebar]")?.dataset.state;
+
+    it.each(["", "#/blueprint/stage/build", "#/dependencies/rules/code"])(
+        "keeps the panel hidden after a reload of the address `%s`",
+        (address) => {
+            open(address);
+            fireEvent.click(screen.getByRole("button", { name: "Hide the panel" }));
+            reload();
+            expect(screen.queryByRole("complementary")).toBeNull();
+            fireEvent.click(screen.getByRole("button", { name: "Show the panel" }));
+            reload();
+            expect(screen.getByRole("complementary")).toBeTruthy();
+        },
+    );
+
+    it("keeps the panel hidden on the other page, until something is selected from elsewhere", async () => {
+        open("");
+        fireEvent.click(screen.getByRole("button", { name: "Hide the panel" }));
+        await follow(screen.getByRole("link", { name: "Dependencies" }));
+        expect(await screen.findByText("Rule in the graph")).toBeTruthy();
+        expect(screen.queryByRole("complementary")).toBeNull();
+        act(() => {
+            window.location.hash = "#/agents/builder";
+        });
+        await follow(await screen.findByRole("link", { name: "Build" }));
+        expect(await screen.findByRole("complementary")).toBeTruthy();
+    });
+
+    it("keeps the sidebar as it was left", () => {
+        open("");
+        const before = sidebar();
+        fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+        const after = sidebar();
+        expect(after).not.toBe(before);
+        reload();
+        expect(sidebar()).toBe(after);
+    });
+
+    it("stores nothing before something is opened or hidden", () => {
+        open("");
+        expect(localStorage.length).toBe(0);
+    });
+
+    it("works in a browser that blocks storage", () => {
+        const blocked = () => {
+            throw new Error("Storage is blocked.");
+        };
+        vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked, removeItem: blocked });
+        open("");
+        fireEvent.click(screen.getByRole("button", { name: "Hide the panel" }));
+        expect(screen.queryByRole("complementary")).toBeNull();
     });
 });
 
