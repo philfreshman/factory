@@ -68,11 +68,23 @@ async function findMatches(entry, olderEntries, input) {
     return matches;
 }
 
+/**
+ * Empty if it can't be read, for example because it was moved since the edit.
+ * @param {string} path
+ */
+function readWatchList(path) {
+    try {
+        return readFileSync(path, "utf8");
+    } catch {
+        return "";
+    }
+}
+
 async function main() {
     const input = await readInput();
     const path = input.tool_input?.file_path ?? "";
     if (jevMode() === "off" || basename(path) !== WATCH_LIST) return;
-    const entries = readEntries(readFileSync(path, "utf8"));
+    const entries = readEntries(readWatchList(path));
     const olderEntries = entries.filter(({ isNew }) => !isNew);
     if (olderEntries.length === 0) return;
 

@@ -82,6 +82,14 @@ describe("the hint", () => {
     });
 });
 
+it("does nothing if the list is gone", async () => {
+    const jev = await startJev(() => 1);
+    const folder = await createDataFolder();
+    const input = { tool_input: { file_path: join(folder, "factory-watch-list.md") } };
+    const environment = jevEnvironment(jev.address, folder);
+    expect(await runHook("jev-watch-list", input, environment)).toBeUndefined();
+});
+
 it.each([
     ["an empty list", listOf(), undefined],
     ["a list without a new entry", listOf(LATE, SLOW), undefined],
