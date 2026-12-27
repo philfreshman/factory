@@ -52,11 +52,40 @@ The factory merges its pull requests itself, once the review has approved them a
 
 The project's `CLAUDE.md` has to say which branch is the base branch, and which commands check a change. Find the base branch as `.claude/rules/factory/git.md` describes it, and the commands in the CI workflows and the scripts. Add what is missing in a few lines, and create the file if there is none. If it says something else than you found, ask the human which is right.
 
-## 6. Hand over
+## 6. Offer Jev
+
+Jev by TypeSafe AI is a small model that answers yes-or-no questions about a text. It is optional, and the factory works without it. The hook `jev-status` has put the status of Jev into this conversation: whether there is a token, whether it works, what `FACTORY_JEV` is, and where the log is. You can't see the token yourself. If there is no such status, say that it can't be checked here, and go on with step 7.
+
+If the token works and `FACTORY_JEV` is `log` or `on`, say so and go on with step 7. If the token works and only `FACTORY_JEV` is missing, ask as below and go on with "Allow it". If TypeSafe rejects the token, say so and offer to enter a new one. If TypeSafe can't be reached, say that the token couldn't be checked.
+
+Otherwise ask: "Do you have a Jev API token that the factory should use? It is optional." Explain that Jev checks the reports of the workers, compares findings on the watch list, and looks at commands that may deploy or release. Also say that these reports, entries and commands are then sent to TypeSafe. The choices are "Yes", "No" and "I want to create one", which happens at <https://console.typesafe.ai/keys>.
+
+- **No:** change nothing, and don't ask again in this run.
+- **Yes, or once it is created:** go through these steps.
+
+1. **Enter the token.** The human does this alone. **Never take the token in the chat, because it would stay in the transcript.** If they paste it anyway, tell them to revoke it and create a new one, and don't use it. They type this in Claude Code:
+
+   ```text
+   /plugin configure factory@inline
+   ```
+
+   `inline` stands for a plugin that was loaded with `--plugin-dir`. For an installed one, put the name of its marketplace there, which `/plugin` shows. If the dialog doesn't open, this does the same in a terminal, without showing the token or leaving it in the history of the shell. For an installed plugin, leave out `--plugin-dir` with its path:
+
+   ```bash
+   read -rs JEV_TOKEN && printf '{"jev_api_token":"%s"}' "$JEV_TOKEN" | claude --plugin-dir "${CLAUDE_PLUGIN_ROOT}" plugin configure factory@inline --values-stdin; unset JEV_TOKEN
+   ```
+
+2. **Allow it for this project.** Set `"FACTORY_JEV": "log"` under `env` in `.claude/settings.json`, and keep everything else in the file. `log` only writes down what Jev answers, and `on` also acts on it. If git doesn't ignore this file, tell the human that it then holds for everybody in the project who has a token.
+3. **Check it.** The token counts after a restart. Ask the human to restart Claude Code and to run `/factory:init` again, which then says whether the token works.
+
+Done when the human said no, or when the token works and `FACTORY_JEV` is set, or when only the restart is left.
+
+## 7. Hand over
 
 Show `git status --short` and tell the human:
 
 - what changed, and what they decided to leave different
 - what you couldn't do, such as creating labels without access, and how they can do it
 - that the changes have to be on the base branch on GitHub before the first `/factory:deliver`, because the workers start from there. Ignored files don't count for this.
+- whether Jev is off, in `log` or `on`, where its log is, and that `FACTORY_JEV` in `.claude/settings.json` changes it
 - that the rules load with the next session
