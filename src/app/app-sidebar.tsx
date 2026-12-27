@@ -1,12 +1,7 @@
-import {
-    FactoryIcon,
-    FolderIcon,
-    NetworkIcon,
-    TriangleAlertIcon,
-    WorkflowIcon,
-} from "lucide-react";
+import { FolderIcon, NetworkIcon, TriangleAlertIcon, WorkflowIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useFactory } from "@/app/factory-context";
+import { FactoryMark } from "@/app/factory-mark";
 import {
     Sidebar,
     SidebarContent,
@@ -38,7 +33,7 @@ export function AppSidebar({ route }: { route: Route }) {
         <Sidebar collapsible="icon">
             <SidebarHeader className="h-12 justify-center">
                 <div className="flex items-center gap-2 px-2 text-sm font-semibold">
-                    <FactoryIcon className="size-4 shrink-0" aria-hidden />
+                    <FactoryMark className="size-4 shrink-0" />
                     <span className="truncate group-data-[collapsible=icon]:hidden">
                         {factory.name}
                     </span>
