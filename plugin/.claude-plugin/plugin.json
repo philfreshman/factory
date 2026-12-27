@@ -7,7 +7,7 @@
         "jev_api_token": {
             "type": "string",
             "title": "Jev API token (optional)",
-            "description": "Lets the factory check reports with Jev by TypeSafe AI. Create one at https://console.typesafe.ai/keys, or leave this empty.",
+            "description": "Lets the factory ask Jev by TypeSafe AI. In projects that set FACTORY_JEV, it sends TypeSafe the reports of the workers, the entries of the watch list, and shell commands that may deploy or release. Create one at https://console.typesafe.ai/keys, or leave this empty.",
             "sensitive": true
         }
     }
