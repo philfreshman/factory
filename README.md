@@ -1,6 +1,13 @@
-# Factory
+<p align="center">
+  <img src=".github/assets/icon.svg" width="128" height="128" alt="Factory icon">
+</p>
 
-A software factory for Claude Code, as a plugin. It takes a GitHub issue through triage, plan, implementation and review to a draft pull request, and stops where a human decides. An app shows how it works.
+<h1 align="center">factory</h1>
+
+<p align="center">
+  <strong>A software factory for Claude Code, as a plugin.</strong><br>
+  It takes a GitHub issue through triage, plan, implementation and review to a draft pull request, and stops where a human decides. An app shows how it works.
+</p>
 
 ## See the factory
 
