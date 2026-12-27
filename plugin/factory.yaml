@@ -32,7 +32,7 @@ stages:
       - The number or URL of one issue or pull request.
       - The path of the watch list.
     outputs:
-      - "A result: `merged`, `partly merged` or `waiting`, with the pull request, the questions for the human, and the refinement issues it opened."
+      - "A result: `merged`, `partly merged`, `ready` if only the merge by a human is missing, or `waiting`, with the pull request, the questions for the human, and the refinement issues it opened."
     stages:
       - id: delivery-start
         name: Start
@@ -85,7 +85,7 @@ stages:
           - The issue, the name of the branch, and the open questions, whose parts are left out on purpose.
           - From the second round on, the findings of the round before, each with the implementer's answer. Nothing else from the implementer's own account.
         outputs:
-          - "A verdict: `approved` or `changes`, with findings that each name a file, a line and a failure."
+          - "A verdict: `approved` or `changes`, with the commit that was reviewed, and findings that each name a file, a line and a failure."
 
       - id: recap
         name: Recap
@@ -120,10 +120,10 @@ stages:
         color: orange
         summary: Marks the reviewed pull request as ready, waits for its checks, and merges it.
         inputs:
-          - The pull request, and the last commit that was reviewed.
+          - The pull request, and the approved commit from the last report of the review.
           - The results of the project's checks on that commit.
         outputs:
-          - "A result: `merged`, `changes` with the red check or the conflict, or `waiting` with what only a human can do."
+          - "A result: `merged`, `ready` if only the merge by a human is missing, `changes` with the red check or the conflict, `unreviewed` with the commits that no review has seen, or `waiting` with what only a human can do."
 
       - id: delivery-end
         name: End
@@ -156,7 +156,7 @@ stages:
   - id: end
     name: End
     kind: end
-    summary: The queue is empty. The human answers the questions that are left on the issues.
+    summary: The queue is empty, or the maximum is reached. The human answers the questions that are left on the issues.
     integrations: [github]
 
 transitions:
@@ -175,15 +175,15 @@ transitions:
 
   - from: delivery
     to: delivery
-    when: The queue holds another issue, and fewer than five were implemented since the last batch refine.
+    when: Fewer than five issues were implemented since the last batch refine, and the queue holds one that may start. Once the maximum is reached, only refinement issues may.
 
   - from: delivery
     to: batch-recap
-    when: Five issues were implemented since the last batch refine, not counting refinement issues.
+    when: Five issues were implemented since the last batch refine, not counting refinement issues. This comes first, also when the queue is empty or the maximum is reached.
 
   - from: delivery
     to: end
-    when: The queue is empty.
+    when: Fewer than five issues were implemented since the last batch refine, and the queue holds none that may start.
 
   - from: batch-recap
     to: batch-refine
@@ -191,11 +191,11 @@ transitions:
 
   - from: batch-refine
     to: delivery
-    when: The queue holds an issue. Refinement issues come first.
+    when: The queue holds an issue that may start. Refinement issues come first, and once the maximum is reached, only they may.
 
   - from: batch-refine
     to: end
-    when: The queue is empty.
+    when: The queue holds no issue that may start.
 
   - from: delivery-start
     to: triage
@@ -207,7 +207,7 @@ transitions:
 
   - from: delivery-start
     to: review
-    when: There is an open pull request with nothing left to do, and nobody has reviewed its last commit.
+    when: There is an open pull request with nothing left to do. It gets a new review even if an earlier run approved it, because Land needs the commit from a review of this run.
 
   - from: triage
     to: plan
@@ -260,11 +260,11 @@ transitions:
 
   - from: recap
     to: land
-    when: There is nothing to refine, and the last verdict of the review is `approved`.
+    when: There is nothing to refine or the issue is a refinement itself, and the last verdict of the review is `approved`.
 
   - from: recap
     to: delivery-end
-    when: There is nothing to refine, and no approved change.
+    when: There is nothing to refine or the issue is a refinement itself, and there is no approved change.
 
   - from: refine
     to: land
@@ -280,5 +280,10 @@ transitions:
     limit: 2
 
   - from: land
+    to: review
+    when: The result is `unreviewed`.
+    limit: 2
+
+  - from: land
     to: delivery-end
-    when: The result is `merged` or `waiting`.
+    when: The result is `merged`, `ready` or `waiting`.

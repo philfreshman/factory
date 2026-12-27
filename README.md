@@ -56,11 +56,11 @@ Then give it an issue in a new session, or several, a range, links or a mileston
 /factory:deliver milestone "Version 2"
 ```
 
-**It merges by itself.** A pull request starts as a draft. Once the review has approved it, it is marked as ready, and merged when its checks are green. To merge yourself, write in the project's `CLAUDE.md` that a human merges.
+**It merges by itself.** A pull request starts as a draft. Once the review has approved it, it is marked as ready, and merged when its checks are green. If a merge deploys or releases, it stops there, and you merge. To always merge yourself, write in the project's `CLAUDE.md` that a human merges.
 
-Before the first issue starts, it looks at all of them and asks you what is unclear. After that it doesn't wait for you: a new question goes on the issue with the label `factory:needs-discussion`, the clear part is implemented, and the loop goes on. Answer on the issue, and run `/factory:deliver` with its number again.
+Before the first issue starts, it looks at all of them and asks you what is unclear. After that it doesn't wait for you: a new question goes on the issue with the label `factory:needs-discussion`, the clear part is implemented, and the loop goes on. Only answers from people with write access to the repository count. Answer on the issue, and run `/factory:deliver` with its number again.
 
-One session can do a long queue. It only keeps the queue, and each issue gets an orchestrator with a context of its own. The state is also in `.git/factory-run.md`, so `/factory:deliver` without a number goes on after an interruption.
+One session can do a long queue. It only keeps the queue, and each issue gets an orchestrator with a context of its own. The state is also in `factory-run.md`, beside the watch list in the memory that Claude Code keeps for the project, so `/factory:deliver` without a number goes on after an interruption.
 
 The loop stops at every permission prompt, so allow the commands that it needs, such as `gh pr merge`, before you leave it alone.
 
