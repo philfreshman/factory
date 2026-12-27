@@ -36,7 +36,7 @@ If you hesitate between certain and uncertain, it is uncertain.
 
 ## 3. Update the watch list
 
-Its place, its format and the meaning of each state are in `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md`.
+Its place, its format and the meaning of each state are in `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md`. Change it with the Edit or Write tool, because the hook that looks for an older entry about the same finding doesn't see what a shell command changes.
 
 1. Add one to the number of runs.
 2. Compare every finding with the list, also the certain ones. Two are the same when one change would prevent both. If the list has it, add this run to the entry. Otherwise add it if it is uncertain.

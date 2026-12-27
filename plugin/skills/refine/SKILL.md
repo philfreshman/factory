@@ -46,7 +46,7 @@ Never wait for the answer. If the human asked for this retrospective in the chat
 
 ## 4. Update the list
 
-Give every finding that you proposed an entry with the state `proposed` and its issue. For a proposal from an earlier run, look at its issue: the human's answer, or a merged change, gives the entry its next state. Then:
+Change it with the Edit or Write tool, as Recap does. Give every finding that you proposed an entry with the state `proposed` and its issue. For a proposal from an earlier run, look at its issue: the human's answer, or a merged change, gives the entry its next state. Then:
 
 - Take out `proposed` and `accepted` entries whose change is in.
 - Take out `watching` and `postponed` entries that the last twenty runs haven't seen.
