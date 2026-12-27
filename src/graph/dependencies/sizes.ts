@@ -1,7 +1,7 @@
 export const CARD_WIDTH = 172;
 export const CARD_HEIGHT = 52;
-export const CARD_GAP = 14;
-export const COLUMN_GAP = 40;
+export const CARD_GAP = 28;
+export const COLUMN_GAP = 60;
 /** Where a line passes a column between two cards. */
 export const PASSAGE_HEIGHT = 6;
 
