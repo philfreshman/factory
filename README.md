@@ -30,7 +30,7 @@ Open Claude Code in this folder and say what should change. "Change in Claude Co
 
 ## Run it
 
-It needs [Claude Code](https://code.claude.com), Node.js for the hook, and the [GitHub CLI](https://cli.github.com), signed in. The plugin isn't published yet, so start Claude Code in your project with the folder from this repository:
+It needs [Claude Code](https://code.claude.com), Node.js for the hooks, and the [GitHub CLI](https://cli.github.com), signed in. The plugin isn't published yet, so start Claude Code in your project with the folder from this repository:
 
 ```bash
 claude --plugin-dir <path to this repository>/plugin
@@ -62,6 +62,8 @@ Before the first issue starts, it looks at all of them and asks you what is uncl
 
 One session can do a long queue. It only keeps the queue, and each issue gets an orchestrator with a context of its own. The state is also in `factory-run.md`, beside the watch list in the memory that Claude Code keeps for the project, so `/factory:deliver` without a number goes on after an interruption.
 
+**See how it stands.** While a run goes on, the desktop app of Claude Code shows a row above the message box, such as `Factory: #64 Implement, 14 min · 2 queued`. "Show stages" opens a panel with every issue, its stages and its pull request. Both update by themselves, and ask nothing of Claude. They read a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, but no reports.
+
 The loop stops at every permission prompt, so allow the commands that it needs, such as `gh pr merge`, before you leave it alone.
 
 After an update of the plugin, run `/factory:init` again to refresh the rules.
@@ -82,19 +84,20 @@ The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/
 
 ## What is where
 
-| Path                             | What it holds                                                                                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `plugin/factory.yaml`            | The blueprint: stages, who does them, and when the next one starts                                                        |
-| `plugin/agents/`                 | The orchestrator of an issue, and one worker for each of its stages                                                       |
-| `plugin/skills/`                 | `init` sets up a project, `deliver` runs the queue, `land` merges, `recap` sums up a run, `refine` finds how to do better |
-| `plugin/rules/`                  | What holds in more than one stage. `init` copies them into a project                                                      |
-| `plugin/hooks/`                  | Asks you before the usual commands that release, start a workflow or change the repository                                |
-| `.claude/skills/change-factory/` | Says how to change all this                                                                                               |
-| `model/`                         | Reads `plugin/` for the app and finds broken references                                                                   |
-| `src/`                           | The app                                                                                                                   |
+| Path                             | What it holds                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin/factory.yaml`            | The blueprint: stages, who does them, and when the next one starts                                                             |
+| `plugin/agents/`                 | The orchestrator of an issue, and one worker for each of its stages                                                            |
+| `plugin/skills/`                 | `init` sets up a project, `deliver` runs the queue, `land` merges, `recap` sums up a run, `refine` finds how to do better      |
+| `plugin/rules/`                  | What holds in more than one stage. `init` copies them into a project                                                           |
+| `plugin/hooks/`                  | Asks you before the usual commands that release, start a workflow or change the repository. Records and shows how a run stands |
+| `.claude/skills/change-factory/` | Says how to change all this                                                                                                    |
+| `model/`                         | Reads `plugin/` for the app and finds broken references                                                                        |
+| `src/`                           | The app                                                                                                                        |
 
 ## Limits
 
 - Rules and skills are instructions, which Claude can miss. The hook catches the usual commands, not every way to write them, and it doesn't know how your project deploys. `/factory:init` adds the ones it finds to `permissions.ask` in the project's `.claude/settings.json`. Check that list, and protect your branches on GitHub too.
 - The app shows only the folders and files of `plugin/` that it knows, such as `agents/` and `rules/`, so that no private file ends up in it. It doesn't show hooks in the frontmatter of an agent or a skill.
-- The app shows the factory, not its runs. For those, filter issues by the labels `factory:working`, `factory:needs-discussion` and `factory:needs-human`.
+- The row and the panel show the run of the session that you look at. The stages Recap, Refine and Land don't tell when they end, so each one counts as running until the next one starts or the issue is done.
+- The app shows the factory, not its runs. For those, look at the panel in Claude Code, or filter issues by the labels `factory:working`, `factory:needs-discussion` and `factory:needs-human`.
