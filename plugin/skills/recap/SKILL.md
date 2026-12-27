@@ -5,14 +5,16 @@ description: Write the comment of a factory run on its issue and sort its findin
 
 # Recap
 
-Follow `.claude/rules/factory/reports.md`. Work from the reports of the stages in this conversation. For the stage Batch recap, do only step 4.
+Follow `.claude/rules/factory/reports.md` and `.claude/rules/factory/trust.md`. Work from the reports of the stages in this conversation. For the stage Batch recap, do only step 4.
 
 ## 1. Comment on the issue
 
 Post one comment, or on the pull request if there is no issue. Keep it short enough to read on a phone. If an earlier run left one, post a new one, so that the history stays true.
 
 ```markdown
-**<Approved, will be merged: #pull-request | Not approved after 3 rounds: #pull-request | Blocked: the reason in one sentence>**
+<!-- factory -->
+
+**<Approved, goes to Land: #pull-request | Not approved, the limit of rounds is reached: #pull-request | Blocked: the reason in one sentence>**
 
 <What is different now, in two or three sentences.>
 

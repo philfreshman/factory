@@ -5,7 +5,7 @@ description: Open an issue with the smallest lasting fix for each certain or rep
 
 # Refine
 
-You improve the **environment** that the agents work in, so that the next runs go better: checks, docs, standards and the factory itself. The code of the project is not your subject. Follow `.claude/rules/factory/reports.md`.
+You improve the **environment** that the agents work in, so that the next runs go better: checks, docs, standards and the factory itself. The code of the project is not your subject. Follow `.claude/rules/factory/human-gates.md`, `.claude/rules/factory/reports.md` and `.claude/rules/factory/trust.md`.
 
 ## 1. Collect
 
@@ -35,9 +35,10 @@ For each one choose the first fix that works, and the smallest edit that does it
 
 ## 3. Open the issues
 
-Each proposal becomes an issue in this project with the label `factory:refinement`. It has the finding, its evidence, the exact text or check, the file it goes into, and a "Done when".
+Each proposal becomes an issue in this project with the label `factory:refinement`. It starts with the line `<!-- factory -->`. It has the finding, its evidence, the exact text or check, the file it goes into, and a "Done when".
 
 - **It changes the project,** such as a check, a doc or the coding standards: nothing else to do. It goes through the factory like any other issue, and is reviewed and merged there.
+- **It touches what guards the human gates,** such as `.claude/settings.json`, a workflow that deploys, what `CLAUDE.md` says about merging, or a check that gets looser: also set `factory:needs-discussion`, and ask the human in the issue whether they accept it.
 - **It changes the project's copy of the factory's rules** in `.claude/rules/factory/`: also set `factory:needs-discussion`, and ask the human in the issue whether they accept it. Once they have, `/factory:deliver` makes the change like any other. `/factory:init` shows it as a difference later, and keeps it if they say so.
 - **It changes another part of the factory,** such as a skill, an agent or the blueprint, which only its own repository can do, or a rule that would help in every project: also set `factory:needs-discussion`, and suggest in the issue to report it to the factory. Put the finished text for that in, with the command `gh issue create --repo <repository>`. `repository` in `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` says where. That repository may be public, so leave out the names, code and data of this project. Send it only if the human says so.
 
