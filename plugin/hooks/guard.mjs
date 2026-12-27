@@ -1,5 +1,5 @@
 // Asks the human before a command that only they decide on: releasing, starting a workflow, and
-// deleting a repository or changing its settings. It catches mistakes, and a command can be written so
+// deleting a repository, changing its settings or going around them. It catches mistakes, and a command can be written so
 // that it slips through, so protect the branches on GitHub as well.
 
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,22 @@ const GH_GATES = [
     { words: ["repo", "delete"], reason: "It deletes a repository." },
     { words: ["repo", "edit"], reason: "It changes the settings of the repository." },
 ];
+
+/** Paths of `gh api` that a human decides on when something is written to them. */
+const API_GATES = [
+    { path: /\/releases(\/|$)/, reason: "It changes a release." },
+    { path: /\/(deployments|dispatches)(\/|$)/, reason: "It may deploy or release." },
+    { path: /\/(protection|rulesets)(\/|$)/, reason: "It changes the protection of a branch." },
+    { path: /^\/?repos\/[^/]+\/[^/]+$/, reason: "It changes or deletes the repository." },
+];
+/** With one of these, `gh api` sends a POST unless a method is given. */
+const API_FIELD = /^(-[fF]|--field|--raw-field|--input)/;
+const API_METHOD = /^(?:-X|--method)=?(.*)$/;
+const GH_API_OPTIONS_WITH_VALUE = new Set(
+    "-X --method -f --raw-field -F --field --input -H --header -q --jq -t --template --hostname --cache -p --preview".split(
+        " ",
+    ),
+);
 
 /** The text of a heredoc is data. Keeps the rest of the line that starts it. */
 const HEREDOC = /(?<!<)<<-?\s*(["']?)(\w+)\1([^\n]*)\n(?:.*?\n)?\s*\2(?=\n|$)/gs;
@@ -77,9 +93,27 @@ function withoutOptions(words, optionsWithValue) {
 /** @param {string[]} args words after `gh` */
 function reasonForGh(args) {
     if (args.includes("--help")) return undefined;
+    if (args[0] === "api") return reasonForApi(args.slice(1));
     const words = withoutOptions(args, GH_OPTIONS_WITH_VALUE);
+    if (words[0] === "pr" && words[1] === "merge" && args.includes("--admin"))
+        return "It goes around the protection of a branch.";
     return GH_GATES.find((gate) => gate.words.every((word, index) => words[index] === word))
         ?.reason;
+}
+
+/** @param {string[]} args words after `gh api` */
+function reasonForApi(args) {
+    if (!isWrite(args)) return undefined;
+    const [path = ""] = withoutOptions(args, GH_API_OPTIONS_WITH_VALUE);
+    return API_GATES.find((gate) => gate.path.test(path))?.reason;
+}
+
+/** @param {string[]} args words after `gh api` */
+function isWrite(args) {
+    const option = args.findIndex((word) => API_METHOD.test(word));
+    if (option === -1) return args.some((word) => API_FIELD.test(word));
+    const method = API_METHOD.exec(args[option] ?? "")?.[1] || args[option + 1];
+    return method?.toUpperCase() !== "GET";
 }
 
 /**
