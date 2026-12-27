@@ -62,7 +62,7 @@ Before the first issue starts, it looks at all of them and asks you what is uncl
 
 One session can do a long queue. It only keeps the queue, and each issue gets an orchestrator with a context of its own. The state is also in `factory-run.md`, beside the watch list in the memory that Claude Code keeps for the project, so `/factory:deliver` without a number goes on after an interruption.
 
-**See how it stands.** While a run goes on, the desktop app of Claude Code shows a row above the message box, such as `Factory: #64 Implement, 14 min · 2 queued`. "Show stages" opens a panel with every issue, its stages and its pull request. Both update by themselves, and ask nothing of Claude. They read a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, but no reports.
+**See how it stands.** While a run goes on, the desktop app of Claude Code shows a row above the message box, such as `Factory: #64 Implement, 14 min · 2 queued`. "Show stages" opens a panel with every issue, its stages and its pull request. `/factory-progress` opens it at any time, also while Claude works. Both update by themselves, and ask nothing of Claude. They read a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, but no reports.
 
 The loop stops at every permission prompt, so allow the commands that it needs, such as `gh pr merge`, before you leave it alone.
 

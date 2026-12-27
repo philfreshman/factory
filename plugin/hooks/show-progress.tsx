@@ -1,5 +1,5 @@
 // Shows how the run of the factory in this session stands: a row above the message box, and a panel with
-// every issue and its stages. It is a mod, an addition to the interface of Claude Code. It reads what
+// every issue and its stages, which `/factory-progress` opens too. It is a mod, an addition to the interface of Claude Code. It reads what
 // `record-progress` wrote down, and asks nothing of Claude.
 
 import { atom, read, update } from "claude-code";
@@ -11,6 +11,8 @@ import { createView, followRun, isAtWork, readLines, type RunProgress } from "./
 
 const PANEL = "factory-progress";
 const PANEL_TITLE = "Factory";
+// Not `/factory:progress`: only a skill can have that name, and it would wait until Claude is done.
+const COMMAND = "factory-progress";
 const POLL_MS = 3000;
 const WORKER_TYPE = /^factory:/;
 const AT_WORK = new Set(["pending", "running", "waiting"]);
@@ -37,7 +39,7 @@ interface Poll {
 export const register: Register = (on) => {
     const poll: Poll = { stages: [], drawn: "", isRunning: false };
 
-    on("session.start", ($, e, next) => {
+    on("session.start", async ($, e, next) => {
         $.clock.every(POLL_MS, async () => {
             if (poll.isRunning) return;
             poll.isRunning = true;
@@ -50,7 +52,19 @@ export const register: Register = (on) => {
                 poll.isRunning = false;
             }
         });
+        await $.command.register({
+            name: COMMAND,
+            description: "Show how the run of the factory stands",
+            immediate: true,
+        });
         return next(e);
+    });
+
+    on("command.run", { command: COMMAND }, async ($) => {
+        const opened = await openPanel($);
+        return {
+            text: opened.isPlaced ? "Opened the panel." : `The panel isn't shown: ${opened.reason}`,
+        };
     });
 
     on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
@@ -61,11 +75,7 @@ export const register: Register = (on) => {
         return (
             <Box gap="sm">
                 <Text wrap="truncate-end">Factory: {row}</Text>
-                <Button
-                    key="show"
-                    label="Show stages"
-                    onPress={() => $.ui.open({ id: PANEL, title: PANEL_TITLE })}
-                />
+                <Button key="show" label="Show stages" onPress={() => openPanel($)} />
                 {!current.isGoingOn && (
                     <Button
                         key="hide"
@@ -91,6 +101,10 @@ export const register: Register = (on) => {
         });
     });
 };
+
+function openPanel($: EngineInterface) {
+    return $.ui.open({ id: PANEL, title: PANEL_TITLE });
+}
 
 async function refresh($: EngineInterface, poll: Poll): Promise<void> {
     const session = await $.session.id();

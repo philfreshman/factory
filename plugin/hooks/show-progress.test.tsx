@@ -68,6 +68,7 @@ function mockSession(on: On, log: string) {
     const session = {
         log,
         agents: [{ id: "a1", type: "factory:orchestrator", status: "running" }],
+        openedPanels: [] as string[],
     };
     const folders: Record<string, string> = { runs: "owner", owner: "repo" };
     const clock = mock.clock(on, { now: START + MINUTE });
@@ -77,7 +78,11 @@ function mockSession(on: On, log: string) {
     on("session.id", () => ({ value: SESSION }));
     on("session.info", () => ({ value: { state: { status: "idle" } } }) as never);
     on("agent.list", () => ({ value: session.agents }) as never);
-    on("ui.open", () => ({ value: { isPlaced: true } }));
+    on("command.register", (_, e) => ({ value: { command: e.name } }));
+    on("ui.open", (_, e) => {
+        session.openedPanels.push(e.id);
+        return { value: { isPlaced: true } };
+    });
     on("fs.exists", (_, e) => ({ value: e.path === LOG || e.path.endsWith("/runs") }));
     on("fs.stat", () => ({ value: { mtimeMs: 1, size: 1, kind: "file" } }) as never);
     on("fs.list", (_, e) => {
@@ -154,5 +159,21 @@ test("an issue that is done unfolds its stages", async ($, on) => {
 
     await panel.press({ key: "toggle-64" });
     expect(await panel.find({ type: "Text", text: "Plan" })).toBeUndefined();
+    await panel.unmount();
+});
+
+test("the command opens the panel, also without a run", async ($, on) => {
+    const { session } = mockSession(on, "");
+    await $.session.start(DESKTOP);
+    const { text } = await $.command.run({
+        command: "factory-progress",
+        args: "",
+        origin: { kind: "composer" },
+        presentation: { isFullscreen: false, columns: 80 },
+    });
+    expect(text).toBe("Opened the panel.");
+    expect(session.openedPanels).toEqual(["factory-progress"]);
+    const panel = await $.ui.mount({ ...PANEL, surface: "desktop" });
+    expect((await panel.find({ type: "Text" }))?.text).toBe("No run in this session.");
     await panel.unmount();
 });
