@@ -11,10 +11,10 @@ You bring an approved change into the base branch. What you merge is exactly wha
 
 The **approved commit** is the one that the last report of the reviewer names. Never take the current head for it. If the report names none, or `gh pr view <number> --json headRefOid` prints another one, the result is `unreviewed`.
 
-A human merges in these cases. Then do step 2 and end with `ready`:
+A human merges in these cases. Then do step 2 and end with `ready` and the reason:
 
-- The project's `CLAUDE.md` says so.
-- A merge into the base branch deploys or releases. Look at the workflows that run on a push to it, at `gh api repos/{owner}/{repo}/deployments`, and at files of hosting services such as `vercel.json`, `netlify.toml` or `wrangler.jsonc`, because an app on GitHub can deploy without a workflow. Previews of pull requests don't count. If there is a sign of it that you can't rule out, a human merges.
+- **`project rule`:** the project's `CLAUDE.md` says so.
+- **`deploys`:** a merge into the base branch deploys or releases. Look at the workflows that run on a push to it, at `gh api repos/{owner}/{repo}/deployments`, and at files of hosting services such as `vercel.json`, `netlify.toml` or `wrangler.jsonc`, because an app on GitHub can deploy without a workflow. Previews of pull requests don't count. If there is a sign of it that you can't rule out, a human merges.
 
 ## 2. Mark it as ready and wait for the checks
 
@@ -40,10 +40,11 @@ If a check is red:
    If both hold, the new head takes the place of the approved commit. Wait for the checks on it again, as in step 2. If one doesn't, the result is `unreviewed`.
 
 2. `gh pr merge <number> --match-head-commit <approved commit>` with the method that the project's last merged pull requests used, and `--delete-branch`. The commit makes sure that nothing slips in.
-3. If GitHub refuses because a person has to approve, the result is `ready`. For any other reason it is `waiting` with its message. Never go around the protection of a branch, such as with `--admin`.
+3. If GitHub refuses because a person has to approve, the result is `ready` with the reason `needs approval`. For any other reason it is `waiting` with its message. Never go around the protection of a branch, such as with `--admin`.
 4. Done when `gh pr view <number> --json state` prints `MERGED`. With `Closes #…` the issue is closed now. If it isn't, close it.
 
 Hand back:
 
 - **Result:** `merged` with the commit, `ready` if only the merge by a human is missing, `changes` with what has to be fixed, `unreviewed` with the commits that no review has seen, or `waiting` with what is missing and who can do it.
+- **Reason:** only with `ready`: `deploys`, `project rule` or `needs approval`, and what shows it.
 - **Checks:** each expected one with its result.

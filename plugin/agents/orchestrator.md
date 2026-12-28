@@ -43,6 +43,7 @@ Don't leave half a feature where users can reach it. If the clear part can't sta
 Hand back:
 
 - **Result:** `merged`, `partly merged`, `ready` if the pull request only waits for a human to merge it, or `waiting`, with the URL of the pull request.
+- **Reason:** only with `ready`, the one that Land gave: `deploys`, `project rule` or `needs approval`. A hook shows it to the human.
 - **Changed:** what is different now, in one or two sentences.
 - **For the human:** each open question or task with its link, or "nothing".
 - **To check by hand:** what no stage could verify, or "nothing".

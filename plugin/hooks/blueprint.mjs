@@ -11,6 +11,7 @@
  * @property {string} [skill]
  * @property {boolean} isInner Whether it is inside Delivery, where an orchestrator runs it.
  * @property {string[]} results The words its verdict or result can be.
+ * @property {string[]} reasons The words that tell why a human merges.
  * @property {number} [maxRounds]
  */
 
@@ -21,6 +22,7 @@ const STAGE_START = /^( *)- id: (\S+)$/;
 const TRANSITION_START = /^ *- from: (\S+)$/;
 const FIELD = /^ *(name|kind|worker|skill|limit): (.+)$/;
 const RESULT_OUTPUT = /^ *- "?A (?:verdict|result)\b/;
+const REASON_OUTPUT = /^ *- "?A reason\b/;
 const QUOTED_WORD = /`([^`]+)`/g;
 /** How far the outer stages are indented. The ones inside a group are further in. */
 const OUTER_INDENT = 2;
@@ -39,7 +41,7 @@ export function readStages(text) {
         const from = TRANSITION_START.exec(line)?.[1];
         if (id) {
             const isInner = indent.length > OUTER_INDENT;
-            current = { id, name: id, kind: "", isInner, results: [] };
+            current = { id, name: id, kind: "", isInner, results: [], reasons: [] };
             stages.push(current);
         } else if (from) {
             current = stages.find((stage) => stage.id === from);
@@ -56,7 +58,11 @@ export function readStages(text) {
  */
 function readLine(line, stage) {
     if (RESULT_OUTPUT.test(line)) {
-        stage.results = [...line.matchAll(QUOTED_WORD)].map(([, word = ""]) => word);
+        stage.results = readQuotedWords(line);
+        return;
+    }
+    if (REASON_OUTPUT.test(line)) {
+        stage.reasons = readQuotedWords(line);
         return;
     }
     const [, key, value = ""] = FIELD.exec(line) ?? [];
@@ -65,4 +71,9 @@ function readLine(line, stage) {
     if (key === "worker") stage.worker = value;
     if (key === "skill") stage.skill = value;
     if (key === "limit") stage.maxRounds = Math.max(stage.maxRounds ?? 0, Number(value));
+}
+
+/** @param {string} line */
+function readQuotedWords(line) {
+    return [...line.matchAll(QUOTED_WORD)].map(([, word = ""]) => word);
 }

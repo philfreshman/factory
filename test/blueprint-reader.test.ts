@@ -27,7 +27,7 @@ test("reads the same stages as a real YAML parser", () => {
                 id,
                 name,
                 kind,
-                worker,
+                    worker,
                 isInner: parent !== undefined,
                 maxRounds: limits.length > 0 ? Math.max(...limits) : undefined,
             };
@@ -45,4 +45,13 @@ test("knows the words of each verdict and result", () => {
         review: ["approved", "changes"],
         land: ["merged", "ready", "changes", "unreviewed", "waiting"],
     });
+});
+
+test("knows why a human merges, in the same words for Land and Delivery", () => {
+    const words = ["deploys", "project rule", "needs approval"];
+    const reasons = stages.filter((stage) => stage.reasons.length > 0);
+    expect(reasons.map((stage) => [stage.id, stage.reasons])).toEqual([
+        ["delivery", words],
+        ["land", words],
+    ]);
 });

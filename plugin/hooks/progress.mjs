@@ -21,6 +21,7 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {number} [issue]
  * @property {string} [stage]
  * @property {string} [result]
+ * @property {string} [reason] Why a human merges.
  * @property {string} [agent]
  * @property {string} [pr]
  * @property {boolean} [isEnded]
