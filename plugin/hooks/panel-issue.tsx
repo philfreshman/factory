@@ -217,17 +217,20 @@ function describeEmpty({ steps }: IssueView, chosen: Step | undefined) {
 /** The newest first. */
 function listEntries(rounds: RoundView[]): LogEntry[] {
     return rounds
-        .flatMap(({ name, color, from, to, result, time, start }) => {
+        .flatMap(({ stage, name, color, from, to, result, time, start }) => {
             const entry = { color: colorOf(color) };
             const started = {
                 ...entry,
-                key: `start-${start}`,
+                key: `start-${stage}-${start}`,
                 clock: from,
                 text: `${name} started`,
             };
             if (!to) return [started];
             const text = `${name} finished`;
-            return [started, { ...entry, key: `end-${start}`, clock: to, text, result, time }];
+            return [
+                started,
+                { ...entry, key: `end-${stage}-${start}`, clock: to, text, result, time },
+            ];
         })
         .toReversed();
 }

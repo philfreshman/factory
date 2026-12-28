@@ -95,7 +95,7 @@ export function drawRibbon(view: View, context: PanelContext) {
 function toBar(round: RoundView, issue?: IssueView) {
     const hint = describeRound(round);
     return {
-        key: `run-${issue?.number ?? "outer"}-${round.start}`,
+        key: `run-${issue?.number ?? "outer"}-${round.stage}-${round.start}`,
         start: round.start,
         end: round.end,
         color: colorOf(round.color),

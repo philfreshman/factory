@@ -6,7 +6,7 @@ import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register } from "claude-code";
 import type { Choices, View } from "../types/index.d.ts";
 import { readStages, type Stage } from "./blueprint.mjs";
-import { DELIVER_COMMAND, type PanelContext } from "./panel-parts.tsx";
+import type { PanelContext } from "./panel-parts.tsx";
 import { drawGlance, drawPanel } from "./panel.tsx";
 import { createView, followRun, isAtWork, readLines, type RunProgress } from "./progress.mjs";
 
@@ -17,6 +17,9 @@ const COMMAND = "factory-progress";
 const POLL_MS = 3000;
 const WORKER_TYPE = /^factory:/;
 const AT_WORK = new Set(["pending", "running", "waiting"]);
+
+/** What a button of the panel puts into the message box, so that another one may replace it. */
+const OWN_DRAFT = /^\/factory:deliver( \d*)?$/;
 
 const NO_CHOICES: Choices = {
     issue: null,
@@ -124,7 +127,7 @@ function openPanel($: EngineInterface, placement?: "full") {
 /** Only the human sends a message. What they have already typed stays. */
 async function fillMessageBox($: EngineInterface, text: string): Promise<void> {
     const { text: typed } = await $.prompt.read();
-    const isFree = typed.trim() === "" || typed.startsWith(DELIVER_COMMAND.trim());
+    const isFree = typed.trim() === "" || OWN_DRAFT.test(typed);
     // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- It fills no array.
     if (isFree && (await $.prompt.fill({ text })).isFilled) return;
     $.ui.toast(`Type this into the message box: ${text.trim()}`);

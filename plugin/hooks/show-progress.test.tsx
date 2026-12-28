@@ -215,10 +215,14 @@ test("an issue that waits can be taken up again, without losing a draft", async 
     await panel.press({ key: "continue" });
     expect(session.typed).toBe("/factory:deliver 64");
 
-    session.typed = "my own words";
     await panel.press({ key: "add" });
-    expect(session.typed).toBe("my own words");
-    expect(session.toasts).toHaveLength(1);
+    expect(session.typed).toBe("/factory:deliver ");
+    for (const typed of ["my own words", "/factory:deliver 70-85"]) {
+        session.typed = typed;
+        await panel.press({ key: "add" });
+        expect(session.typed).toBe(typed);
+    }
+    expect(session.toasts).toHaveLength(2);
     await panel.unmount();
 });
 
