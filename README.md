@@ -72,7 +72,14 @@ Before the first issue starts, it looks at all of them and asks you what is uncl
 
 One session can do a long queue. It only keeps the queue, and each issue gets an orchestrator with a context of its own. The state is also in `factory-run.md`, beside the watch list in the memory that Claude Code keeps for the project, so `/factory:deliver` without a number goes on after an interruption.
 
-**See how it stands.** While a run goes on, the desktop app of Claude Code shows a row above the message box, such as `Factory: #64 Implement, 14 min · 2 queued`. "Show stages" opens a panel with every issue, its stages and its pull request. `/factory-progress` opens it at any time, also while Claude works. Both update by themselves, and ask nothing of Claude. They read a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, but no reports.
+**See how it stands.** While a run goes on, the desktop app of Claude Code shows a row above the message box, such as `Factory: #64 Implement, 14 min · 2 queued`. "Show stages" opens a dashboard, and `/factory-progress` does so at any time, also while Claude works. Both update by themselves, and ask nothing of Claude. The dashboard has:
+
+- **The run on one time axis,** in the colors of the stages. Point at a part to read what it was.
+- **The queue:** what needs you, what runs now, what comes next and what is done.
+- **One issue:** a lane for each stage with its rounds, and a logbook. Click a stage to see only that one there.
+- **What waits for you,** with a link to the place on GitHub, and the reason if a merge is left to you. "Go on with it" writes the command for that issue into the message box, and you send it.
+
+"Expand" gives it the whole window, with the queue beside the issue. It all comes from a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, but no reports.
 
 The loop stops at every permission prompt, so allow the commands that it needs, such as `gh pr merge`, before you leave it alone.
 
