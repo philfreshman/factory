@@ -1,6 +1,6 @@
 // Reads from `factory.yaml` what the logbook and the mod need: the stages in their order, who does
-// them, the words of their verdicts, and how many rounds they may take. The plugin has no packages, so
-// this knows only the way that file is written. A test compares it with a real YAML parser.
+// them, the words of their verdicts, their colors, and how many rounds they may take. The plugin has no
+// packages, so this knows only the way that file is written. A test compares it with a real YAML parser.
 
 /**
  * @typedef {object} Stage
@@ -12,6 +12,7 @@
  * @property {boolean} isInner Whether it is inside Delivery, where an orchestrator runs it.
  * @property {string[]} results The words its verdict or result can be.
  * @property {string[]} reasons The words that tell why a human merges.
+ * @property {import("../types/index.d.ts").StageColor} [color]
  * @property {number} [maxRounds]
  */
 
@@ -20,7 +21,7 @@ export const DELIVERY = "delivery";
 
 const STAGE_START = /^( *)- id: (\S+)$/;
 const TRANSITION_START = /^ *- from: (\S+)$/;
-const FIELD = /^ *(name|kind|worker|skill|limit): (.+)$/;
+const FIELD = /^ *(name|kind|worker|skill|color|limit): (.+)$/;
 const RESULT_OUTPUT = /^ *- "?A (?:verdict|result)\b/;
 const REASON_OUTPUT = /^ *- "?A reason\b/;
 const QUOTED_WORD = /`([^`]+)`/g;
@@ -70,6 +71,7 @@ function readLine(line, stage) {
     if (key === "kind") stage.kind = value;
     if (key === "worker") stage.worker = value;
     if (key === "skill") stage.skill = value;
+    if (key === "color") stage.color = /** @type {Stage["color"]} */ (value);
     if (key === "limit") stage.maxRounds = Math.max(stage.maxRounds ?? 0, Number(value));
 }
 

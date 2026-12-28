@@ -10,16 +10,17 @@ const stages = readStages(content);
 test("reads the same stages as a real YAML parser", () => {
     const { stages: expected, transitions } = readBlueprint({ path: PATH, content }, () => {});
     expect(
-        stages.map(({ id, name, kind, worker, skill, isInner, maxRounds }) => ({
+        stages.map(({ id, name, kind, color, worker, skill, isInner, maxRounds }) => ({
             id,
             name,
             kind,
+            color,
             worker: (worker && `agent:${worker}`) ?? (skill && `skill:${skill}`),
             isInner,
             maxRounds,
         })),
     ).toEqual(
-        expected.map(({ id, name, kind, worker, parent }) => {
+        expected.map(({ id, name, kind, color, worker, parent }) => {
             const limits = transitions.flatMap(({ from, limit }) =>
                 from === id && limit ? [limit] : [],
             );
@@ -27,7 +28,8 @@ test("reads the same stages as a real YAML parser", () => {
                 id,
                 name,
                 kind,
-                    worker,
+                color,
+                worker,
                 isInner: parent !== undefined,
                 maxRounds: limits.length > 0 ? Math.max(...limits) : undefined,
             };
