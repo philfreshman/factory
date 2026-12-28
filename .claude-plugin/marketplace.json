@@ -1,0 +1,14 @@
+{
+    "name": "factory",
+    "owner": {
+        "name": "philfreshman"
+    },
+    "description": "The software factory for Claude Code",
+    "plugins": [
+        {
+            "name": "factory",
+            "source": "./plugin",
+            "description": "Takes GitHub issues, one after another, to reviewed and merged pull requests, and leaves what a human decides as a question on the issue."
+        }
+    ]
+}
