@@ -9,6 +9,8 @@ import { DELIVERY } from "./blueprint.mjs";
 /** @typedef {import("../types/index.d.ts").Step} Step */
 /** @typedef {import("../types/index.d.ts").Summary} Summary */
 /** @typedef {import("../types/index.d.ts").IssueView} IssueView */
+/** @typedef {import("../types/index.d.ts").RoundView} RoundView */
+/** @typedef {import("../types/index.d.ts").Task} Task */
 /** @typedef {import("../types/index.d.ts").View} View */
 /** @typedef {{ number: number, title: string, url: string, result?: string }} QueuedIssue */
 
@@ -21,6 +23,7 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {number} [issue]
  * @property {string} [stage]
  * @property {string} [result]
+ * @property {string} [reason] Why a human merges.
  * @property {string} [agent]
  * @property {string} [pr]
  * @property {boolean} [isEnded]
@@ -28,8 +31,19 @@ import { DELIVERY } from "./blueprint.mjs";
  */
 
 /**
+ * One time that a stage ran, in milliseconds. It has no `end` while it runs.
+ * @typedef {{ stage: string, round: number, start: number, end?: number, result?: string }} Round
+ */
+
+/**
  * How often a stage of an issue started, how long its ended rounds took, and how it ended last.
- * @typedef {{ rounds: number, since: number, spent: number, isRunning: boolean, result?: string }} Visit
+ * @typedef {object} Visit
+ * @property {number} rounds
+ * @property {number} since
+ * @property {number} spent
+ * @property {boolean} isRunning
+ * @property {string} [result]
+ * @property {Round} latest
  */
 
 /**
@@ -40,19 +54,25 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {string} [pr]
  * @property {IssueStatus} status
  * @property {string} [result]
+ * @property {string} [reason] Why a human merges.
  * @property {string} [stage] The id of the stage it is at, or was at last.
  * @property {number} since When that stage started or ended, in milliseconds.
  * @property {Record<string, Visit>} visits By the id of the stage.
+ * @property {Round[]} history What it went through, except for the delivery as a whole.
  */
 
 /**
  * @typedef {object} RunProgress
+ * @property {string} repository Such as `owner/repo`.
  * @property {IssueProgress[]} issues
  * @property {boolean} isEnded
  * @property {string} [stage] The id of an outer stage that looks at several issues at once.
  * @property {number} since When `stage` started, in milliseconds.
  * @property {number} start When the run began, in milliseconds.
  * @property {number} lastEvent In milliseconds.
+ * @property {Round[]} outerRounds The stages outside of Delivery. Clarify is one round for all issues.
+ * @property {Round} [outerRound] The last of them, until something else starts.
+ * @property {number} utcOffset How far the clock of the human is ahead of UTC, in milliseconds.
  */
 
 /**
@@ -67,15 +87,29 @@ import { DELIVERY } from "./blueprint.mjs";
 const DONE = "merged";
 /** What the human has to do, by the result of the delivery. */
 const TASKS = new Map([
-    ["ready", "Ready for you to merge"],
+    ["ready", "Merge left to you"],
     ["partly merged", "Partly merged, the rest waits for your answer"],
-    ["waiting", "Waits for your answer or your help"],
+    ["waiting", "Waits for your answer"],
 ]);
+
+/** Why a human merges, in the words that the stage Land uses, and what they do about it. */
+const MERGE_REASONS = new Map([
+    ["deploys", "Merging this deploys or releases, so it's left to you."],
+    ["project rule", "This project's CLAUDE.md leaves merging to you."],
+    ["needs approval", "GitHub needs a person's approval before this can be merged."],
+]);
+const NEEDS_APPROVAL = "needs approval";
 
 const MINUTE_MS = 60_000;
 /** Between the end of one agent and the start of the next, nobody seems to be at work for a moment. */
 const HANDOVER_MS = 15_000;
 const MINUTES_PER_HOUR = 60;
+const UTC_OFFSET = /([+-])(\d\d):(\d\d)$/;
+/** Where the time of day stands in an ISO time, such as `19:04`. */
+const CLOCK_RANGE = /** @type {const} */ ([11, 16]);
+/** How far the times on the axis of a run may be apart, in minutes. */
+const TICK_STEPS = [5, 10, 15, 30, 60, 120, 240, 480, 1440];
+const MAX_TICKS = 6;
 
 /**
  * @param {string} text
@@ -100,7 +134,16 @@ export function readLines(text) {
  */
 export function followRun(lines, stages, repositoryUrl) {
     /** @type {RunProgress} */
-    const run = { issues: [], isEnded: false, since: 0, start: 0, lastEvent: 0 };
+    const run = {
+        repository: new URL(repositoryUrl).pathname.slice(1),
+        issues: [],
+        isEnded: false,
+        since: 0,
+        start: 0,
+        lastEvent: 0,
+        outerRounds: [],
+        utcOffset: 0,
+    };
     const innerStages = new Set(stages.filter(({ isInner }) => isInner).map(({ id }) => id));
     /** @type {Map<number, string | undefined>} The results as the notes had them before. */
     const noted = new Map();
@@ -108,19 +151,64 @@ export function followRun(lines, stages, repositoryUrl) {
         const time = Date.parse(line.time);
         run.start ||= time;
         run.lastEvent = time;
+        run.utcOffset = readUtcOffset(line.time);
         if (line.event === "queue") {
             readQueue(run, line, noted, time);
         } else if (line.issue === undefined) {
             Object.assign(run, { stage: line.stage, since: time, isEnded: false });
+            if (line.stage) startOuterRound(run, line.stage, time);
         } else if (line.stage) {
             const issue = findOrAdd(run, line.issue, repositoryUrl);
             if (line.event === "start") run.isEnded = false;
-            if (line.stage === DELIVERY) followDelivery(run, issue, line, time);
+            if (line.stage === DELIVERY) followDelivery(run, issue, line, time, innerStages);
             else followStage(issue, line, line.stage, time, innerStages);
+            if (!innerStages.has(line.stage)) followOuterRound(run, line, line.stage, time);
             if (line.pr) issue.pr = line.pr;
         }
     }
     return run;
+}
+
+/**
+ * Clarify looks at the issues side by side, so all of them together are one round.
+ * @param {RunProgress} run
+ * @param {LogLine} line
+ * @param {string} stage
+ * @param {number} time
+ */
+function followOuterRound(run, { event }, stage, time) {
+    if (stage === DELIVERY) {
+        if (event === "start") endOuterRound(run, time);
+    } else if (event === "start") {
+        startOuterRound(run, stage, time);
+    } else if (run.outerRound?.stage === stage) {
+        run.outerRound.end = time;
+    }
+}
+
+/**
+ * @param {RunProgress} run
+ * @param {string} stage
+ * @param {number} time
+ */
+function startOuterRound(run, stage, time) {
+    if (run.outerRound?.stage === stage) {
+        run.outerRound.end = undefined;
+        return;
+    }
+    endOuterRound(run, time);
+    const round = run.outerRounds.filter((other) => other.stage === stage).length + 1;
+    run.outerRound = { stage, round, start: time };
+    run.outerRounds.push(run.outerRound);
+}
+
+/**
+ * @param {RunProgress} run
+ * @param {number} time
+ */
+function endOuterRound(run, time) {
+    if (run.outerRound) run.outerRound.end ??= time;
+    run.outerRound = undefined;
 }
 
 /**
@@ -132,7 +220,7 @@ export function followRun(lines, stages, repositoryUrl) {
 function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
     const isNewRun = run.isEnded && !isEnded;
     if (isNewRun) {
-        Object.assign(run, { issues: [], start: time });
+        Object.assign(run, { issues: [], start: time, outerRounds: [], outerRound: undefined });
         noted.clear();
     }
     const queued = issues.map(({ number, title, url, result }) => {
@@ -147,7 +235,10 @@ function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
     const others = run.issues.filter((issue) => !queued.includes(issue) && issue.visits[DELIVERY]);
     run.issues = [...others, ...queued];
     run.isEnded = isEnded;
-    if (isEnded) run.stage = undefined;
+    if (isEnded) {
+        run.stage = undefined;
+        endOuterRound(run, time);
+    }
 }
 
 /**
@@ -155,11 +246,13 @@ function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
  * @param {IssueProgress} issue
  * @param {LogLine} line
  * @param {number} time
+ * @param {Set<string>} innerStages
  */
-function followDelivery(run, issue, { event, result, agent }, time) {
+function followDelivery(run, issue, { event, result, reason, agent }, time, innerStages) {
     if (event === "end") {
         // An orchestrator that waits for checks also ends, but has no result yet.
         if (result) finish(issue, result, time);
+        if (result) issue.reason = reason;
         return;
     }
     // One issue at a time, so an earlier one that has no result yet has none to come.
@@ -169,7 +262,10 @@ function followDelivery(run, issue, { event, result, agent }, time) {
         }
     }
     run.stage = undefined;
-    if (!agent) Object.assign(issue, { visits: {}, stage: undefined, since: time });
+    if (!agent) {
+        const history = issue.history.filter(({ stage }) => !innerStages.has(stage));
+        Object.assign(issue, { visits: {}, history, stage: undefined, since: time });
+    }
     Object.assign(issue, { status: "running", result: undefined });
     visit(issue, DELIVERY, time);
 }
@@ -187,6 +283,7 @@ function followStage(issue, { event, result }, stage, time, innerStages) {
         if (!current) return;
         // A worker can report twice about the same end, and only one of the two has the result.
         current.result = result ?? (current.isRunning ? undefined : current.result);
+        current.latest.result = current.result;
         if (current.isRunning && issue.stage === stage) issue.since = time;
         endVisit(current, time);
         if (!innerStages.has(stage) && issue.status === "running") issue.status = "queued";
@@ -213,7 +310,10 @@ function visit(issue, stage, time, isNewRound = true) {
     const before = issue.visits[stage];
     if (before) endVisit(before, time);
     const rounds = (before?.rounds ?? 0) + (isNewRound ? 1 : 0);
-    issue.visits[stage] = { rounds, since: time, spent: before?.spent ?? 0, isRunning: true };
+    const latest = { stage, round: rounds, start: time };
+    if (stage !== DELIVERY) issue.history.push(latest);
+    const spent = before?.spent ?? 0;
+    issue.visits[stage] = { rounds, since: time, spent, isRunning: true, latest };
 }
 
 /**
@@ -221,7 +321,10 @@ function visit(issue, stage, time, isNewRound = true) {
  * @param {number} time
  */
 function endVisit(visited, time) {
-    if (visited.isRunning) visited.spent += time - visited.since;
+    if (visited.isRunning) {
+        visited.spent += time - visited.since;
+        visited.latest.end = time;
+    }
     visited.isRunning = false;
 }
 
@@ -256,7 +359,7 @@ function findOrAdd(run, number, repositoryUrl) {
  * @returns {IssueProgress}
  */
 function newIssue(number, url) {
-    return { number, title: "", url, status: "queued", since: 0, visits: {} };
+    return { number, title: "", url, status: "queued", since: 0, visits: {}, history: [] };
 }
 
 /**
@@ -277,19 +380,145 @@ export function isAtWork(run, { now, hasWorker, isIdle }) {
  * @returns {View}
  */
 export function createView(run, stages, session) {
+    const end = endOf(run, session);
     return {
         row: describeRun(run, stages, session),
         isGoingOn: session.isAlive && !run.isEnded,
+        isEnded: run.isEnded,
+        repository: run.repository,
+        start: run.start,
+        end,
+        ticks: listTicks(run, end),
+        outerRounds: run.outerRounds.map((round) => describeRoundOf(round, run, stages, end)),
         summary: summarize(run, session),
         outerStage: describeOuterStage(run, stages, session),
         issues: run.issues.map((issue) => {
             const { number, title, url, pr } = issue;
             const status = statusOf(issue, session);
             const steps = listSteps(issue, stages, session);
+            const rounds = listRounds(issue, run, stages, end);
             const text = describeIssue(issue, stages, session);
-            return { number, title, url, pr, status, steps, ...text };
+            const task = describeTask(issue);
+            return { number, title, url, pr, status, steps, rounds, task, ...text };
         }),
     };
+}
+
+/**
+ * Until when the run is known. It moves on once a minute, because every change draws the panel again.
+ * @param {RunProgress} run
+ * @param {Session} session
+ */
+function endOf(run, { now, isAlive }) {
+    if (!isAlive || run.isEnded) return run.lastEvent;
+    const minutes = Math.floor((now - run.start) / MINUTE_MS);
+    return Math.max(run.lastEvent, run.start + minutes * MINUTE_MS);
+}
+
+/**
+ * @param {IssueProgress} issue
+ * @param {RunProgress} run
+ * @param {Stage[]} stages
+ * @param {number} end
+ * @returns {RoundView[]} Without Clarify, which the queue tells about.
+ */
+function listRounds(issue, run, stages, end) {
+    return issue.history
+        .filter(({ stage }) => stages.find(({ id }) => id === stage)?.isInner)
+        .map((round) => {
+            const result = round.result ?? inferResult(issue, round, stages);
+            return describeRoundOf({ ...round, result }, run, stages, end);
+        });
+}
+
+/**
+ * A skill doesn't report to the hook. If the delivery ended in its stage, it ended the same way.
+ * @param {IssueProgress} issue
+ * @param {Round | undefined} round
+ * @param {Stage[]} stages
+ */
+function inferResult({ result, history }, round, stages) {
+    if (!round || !result || round !== history.at(-1)) return undefined;
+    const words = stages.find(({ id }) => id === round.stage)?.results;
+    return words?.includes(result) ? result : undefined;
+}
+
+/**
+ * @param {Round} round
+ * @param {RunProgress} run
+ * @param {Stage[]} stages
+ * @param {number} runEnd
+ * @returns {RoundView}
+ */
+function describeRoundOf({ stage, round, start, end, result }, { utcOffset }, stages, runEnd) {
+    const { name = stage, color } = stages.find(({ id }) => id === stage) ?? {};
+    const last = end ?? Math.max(start, runEnd);
+    return {
+        stage,
+        name: round > 1 ? `${name}, round ${round}` : name,
+        color,
+        round,
+        start,
+        end: last,
+        from: formatClock(start, utcOffset),
+        to: end === undefined ? undefined : formatClock(end, utcOffset),
+        time: formatDuration(last - start),
+        result,
+    };
+}
+
+/**
+ * Round times of day, as few as the axis has room for.
+ * @param {RunProgress} run
+ * @param {number} end
+ */
+function listTicks({ start, utcOffset }, end) {
+    const minutes = (end - start) / MINUTE_MS;
+    const step = TICK_STEPS.find((one) => minutes / one <= MAX_TICKS) ?? TICK_STEPS.at(-1) ?? 1;
+    const stepMs = step * MINUTE_MS;
+    const first = Math.ceil((start + utcOffset) / stepMs) * stepMs - utcOffset;
+    const count = Math.max(0, Math.floor((end - first) / stepMs) + 1);
+    return Array.from({ length: count }, (_, index) => {
+        const time = first + index * stepMs;
+        return { time, label: formatClock(time, utcOffset) };
+    });
+}
+
+/** @param {string} time Such as `2026-12-27T19:09:05+01:00`. */
+function readUtcOffset(time) {
+    const [, sign, hours, minutes] = UTC_OFFSET.exec(time) ?? [];
+    const offset = (Number(hours ?? 0) * MINUTES_PER_HOUR + Number(minutes ?? 0)) * MINUTE_MS;
+    return sign === "-" ? -offset : offset;
+}
+
+/**
+ * @param {number} time
+ * @param {number} utcOffset
+ */
+function formatClock(time, utcOffset) {
+    return new Date(time + utcOffset).toISOString().slice(...CLOCK_RANGE);
+}
+
+/**
+ * @param {IssueProgress} issue
+ * @returns {Task | undefined}
+ */
+function describeTask({ status, result, reason, url, pr }) {
+    if (status === "stopped") {
+        const text = "The run went on without a result for this issue.";
+        return { text, action: "Look at the issue ↗", url, isToContinue: true };
+    }
+    if (status !== "waiting") return undefined;
+    if (result === "ready") {
+        return {
+            text: MERGE_REASONS.get(reason ?? "") ?? "Only the merge is missing. It's left to you.",
+            action: reason === NEEDS_APPROVAL ? "Approve on GitHub ↗" : "Merge on GitHub ↗",
+            url: pr ?? url,
+            isToContinue: false,
+        };
+    }
+    const text = "What it needs from you is in a comment on the issue. Answer there, then go on.";
+    return { text, action: "Answer on GitHub ↗", url, isToContinue: true };
 }
 
 /**
@@ -315,7 +544,8 @@ function summarize(run, session) {
     const isGoingOn = session.isAlive && !run.isEnded;
     return {
         alert: run.isEnded ? undefined : describeHold(session),
-        text: [`${done} of ${total} done`, ...describeWaiting(waiting)].join(" · "),
+        progress: `${done} of ${total} done`,
+        request: describeWaiting(waiting),
         time: formatDuration((isGoingOn ? session.now : run.lastEvent) - run.start),
         done,
         waiting,
@@ -333,7 +563,7 @@ function countIssues({ issues }, status) {
 
 /** @param {number} count */
 function describeWaiting(count) {
-    return count > 0 ? [`${count} ${count === 1 ? "needs" : "need"} you`] : [];
+    return count > 0 ? `${count} ${count === 1 ? "needs" : "need"} you` : undefined;
 }
 
 /** @param {Session} session */
@@ -354,17 +584,18 @@ function listSteps(issue, stages, session) {
     const steps = stages.filter(({ isInner, kind }) => isInner && kind === "work");
     const last = steps.findLastIndex(({ id }) => issue.visits[id]);
     const isRunning = statusOf(issue, session) === "running";
-    return steps.map(({ id, name }, index) => {
+    return steps.map(({ id, name, color }, index) => {
         const visited = issue.visits[id];
         if (!visited) {
             // An issue that waits for the human can still go on with the stages after the last one.
             const isSkipped = issue.status === "finished" || index < last;
-            return { name, state: isSkipped ? "skipped" : "ahead", rounds: 0 };
+            return { id, name, color, state: isSkipped ? "skipped" : "ahead", rounds: 0 };
         }
-        const { rounds, result } = visited;
+        const { rounds, latest } = visited;
+        const result = visited.result ?? inferResult(issue, latest, stages);
         const time = describeTimeSpent(visited, isRunning ? session.now : undefined);
         const state = !visited.isRunning ? "finished" : isRunning ? "running" : "paused";
-        return { name, state, time, rounds, result };
+        return { id, name, color, state, time, rounds, result };
     });
 }
 
@@ -420,7 +651,7 @@ export function formatDuration(milliseconds) {
  * @returns {string | undefined}
  */
 export function describeRun(run, stages, session) {
-    const [waiting] = describeWaiting(countIssues(run, "waiting"));
+    const waiting = describeWaiting(countIssues(run, "waiting"));
     if (run.isEnded || run.issues.length === 0) return waiting;
 
     const queued = countIssues(run, "queued");
@@ -471,7 +702,7 @@ function describeIssue(issue, stages, session) {
     const name = nameOf(issue.stage, stages);
     switch (issue.status) {
         case "queued":
-            return { headline: "Queued" };
+            return { headline: "Queued", detail: describeClarified(issue, stages) };
         case "finished":
             return { headline: "Merged", time };
         case "waiting":
@@ -481,6 +712,16 @@ function describeIssue(issue, stages, session) {
         default:
             return { headline: name, ...describeCurrentStage(issue, stages, session) };
     }
+}
+
+/**
+ * What Clarify found out about an issue that waits for its turn.
+ * @param {IssueProgress} issue
+ * @param {Stage[]} stages
+ */
+function describeClarified({ history }, stages) {
+    const outer = history.findLast(({ stage }) => !stages.find(({ id }) => id === stage)?.isInner);
+    return outer?.result && `Clarified: ${outer.result}`;
 }
 
 /**

@@ -116,6 +116,16 @@ describe("a stage", () => {
         });
     });
 
+    test("records why a human merges", () => {
+        writePrompt("a1", ISSUE_LINE);
+        callTool("Agent", { subagent_type: "factory:orchestrator", prompt: ISSUE_LINE });
+        const report = "**Result:** `ready`\n\n**Reason:** `project rule`, see CLAUDE.md";
+        stop("a1", "orchestrator", report);
+        expect(readLog().at(-1)).toMatchObject({ result: "ready", reason: "project rule" });
+        stop("a1", "orchestrator", "**Result:** `merged`. The reason: `deploys` nothing");
+        expect(readLog().at(-1)).not.toHaveProperty("reason");
+    });
+
     test("ends with the report that a worker hands back in auto mode", () => {
         writePrompt("a2", ISSUE_LINE);
         callTool("Agent", { subagent_type: "factory:reviewer", prompt: ISSUE_LINE }, ORCHESTRATOR);

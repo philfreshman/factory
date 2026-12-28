@@ -1,12 +1,13 @@
 // Shows how the run of the factory in this session stands: a row above the message box, and a panel with
-// every issue and its stages, which `/factory-progress` opens too. It is a mod, an addition to the interface of Claude Code. It reads what
-// `record-progress` wrote down, and asks nothing of Claude.
+// every issue and its stages, which `/factory-progress` opens too. It is a mod, an addition to the
+// interface of Claude Code. It reads what `record-progress` wrote down, and asks nothing of Claude.
 
 import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register } from "claude-code";
-import type { View } from "../types/index.d.ts";
+import type { Choices, View } from "../types/index.d.ts";
 import { readStages, type Stage } from "./blueprint.mjs";
-import { drawPanel } from "./panel.tsx";
+import type { PanelContext } from "./panel-parts.tsx";
+import { drawGlance, drawPanel } from "./panel.tsx";
 import { createView, followRun, isAtWork, readLines, type RunProgress } from "./progress.mjs";
 
 const PANEL = "factory-progress";
@@ -17,10 +18,24 @@ const POLL_MS = 3000;
 const WORKER_TYPE = /^factory:/;
 const AT_WORK = new Set(["pending", "running", "waiting"]);
 
-// Change the tag when the shape of a view changes, because an old one outlives a reload.
-const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-2" });
+/** What a button of the panel puts into the message box, so that another one may replace it. */
+const OWN_DRAFT = /^\/factory:deliver( \d*)?$/;
+
+const NO_CHOICES: Choices = {
+    issue: null,
+    stage: null,
+    tab: "issue",
+    filter: "all",
+    queuePage: 0,
+    logPage: 0,
+};
+
+// Change a tag when the shape of its value changes, because an old one outlives a reload.
+const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-3" });
 const hiddenRow = atom({ plugin: "factory", key: "hiddenRow" } as const, null);
-const unfolded = atom({ plugin: "factory", key: "unfolded" } as const, []);
+const choices = atom({ plugin: "factory", key: "choices" } as const, NO_CHOICES, {
+    shape: "choices-1",
+});
 
 interface Log {
     path: string;
@@ -88,22 +103,34 @@ export const register: Register = (on) => {
     });
 
     on("ui.render", { component: "Pane", requestId: PANEL }, async ($, e) => {
-        return drawPanel(await read($, view), {
+        const { placement, bodyColumns, scroll } = e.props;
+        const context: PanelContext = {
             ui: $.ui.resolve(e),
             isTerminal: e.surface === "terminal",
-            unfolded: await read($, unfolded),
-            toggle: (issue) =>
-                update($, unfolded, (issues) =>
-                    issues.includes(issue)
-                        ? issues.filter((other) => other !== issue)
-                        : [...issues, issue],
-                ),
-        });
+            columns: bodyColumns,
+            rows: scroll.bodyRows,
+            isFull: placement === "full",
+            choices: await read($, choices),
+            choose: (chosen) => update($, choices, (before) => ({ ...before, ...chosen })),
+            draft: (text) => fillMessageBox($, text),
+            setFull: (isFull) => openPanel($, isFull ? "full" : undefined),
+        };
+        const current = await read($, view);
+        return placement === "widget" ? drawGlance(current, context) : drawPanel(current, context);
     });
 };
 
-function openPanel($: EngineInterface) {
-    return $.ui.open({ id: PANEL, title: PANEL_TITLE });
+function openPanel($: EngineInterface, placement?: "full") {
+    return $.ui.open({ id: PANEL, title: PANEL_TITLE, placement });
+}
+
+/** Only the human sends a message. What they have already typed stays. */
+async function fillMessageBox($: EngineInterface, text: string): Promise<void> {
+    const { text: typed } = await $.prompt.read();
+    const isFree = typed.trim() === "" || OWN_DRAFT.test(typed);
+    // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- It fills no array.
+    if (isFree && (await $.prompt.fill({ text })).isFilled) return;
+    $.ui.toast(`Type this into the message box: ${text.trim()}`);
 }
 
 async function refresh($: EngineInterface, poll: Poll): Promise<void> {
