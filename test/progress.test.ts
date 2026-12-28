@@ -162,7 +162,7 @@ describe("an issue", () => {
             end("delivery", "waiting"),
         );
         expect(statesOf(lines)).toMatchObject({ Triage: "finished", Plan: "ahead", Land: "ahead" });
-        expect(show(lines).issues[0]?.headline).toBe("Waits for your answer or your help");
+        expect(show(lines).issues[0]?.headline).toBe("Waits for your answer");
     });
 
     test("adds up the time of all rounds of a stage, and of the whole issue", () => {
@@ -181,6 +181,7 @@ describe("an issue", () => {
         expect(issue?.steps.find(({ name }) => name === "Implement")).toEqual({
             id: "implement",
             name: "Implement",
+            color: "pink",
             state: "finished",
             time: "2 min",
             rounds: 2,
@@ -444,7 +445,8 @@ describe("the summary", () => {
     test("counts what is done and what needs the human, with the time of the run", () => {
         expect(show(lines).summary).toEqual({
             alert: undefined,
-            text: "1 of 3 done · 1 needs you",
+            progress: "1 of 3 done",
+            request: "1 needs you",
             time: "5 min",
             done: 1,
             waiting: 1,
@@ -463,6 +465,112 @@ describe("the summary", () => {
         const recap = { event: "start" as const, stage: "batch-recap" };
         expect(show(log(queue({ 64: undefined }), recap)).outerStage).toBe("Batch recap, 1 min");
     });
+});
+
+describe("the rounds", () => {
+    test("have a time of day, and a number from the second one on", () => {
+        const lines = log(
+            start("delivery"),
+            start("review"),
+            end("review", "changes"),
+            start("implement"),
+            start("review"),
+        );
+        const [issue] = show(lines).issues;
+        expect(issue?.rounds.map(({ name, result }) => [name, result])).toEqual([
+            ["Review", "changes"],
+            ["Implement", undefined],
+            ["Review, round 2", undefined],
+        ]);
+        expect(issue?.rounds[0]).toMatchObject({ from: "18:01", to: "18:02", time: "1 min" });
+        expect(issue?.rounds[2]).toMatchObject({ from: "18:04", to: undefined });
+    });
+
+    test("show the time of day of the human", () => {
+        const time = "2026-12-27T19:09:05+01:00";
+        const run = followRun([{ time, ...start("implement") }], stages, REPOSITORY);
+        const now = Date.parse(time);
+        const view = createView(run, stages, { now, isAlive: true, isAsking: false });
+        expect(view.issues[0]?.rounds[0]?.from).toBe("19:09");
+    });
+
+    test("of an earlier delivery are gone when it is delivered again", () => {
+        const lines = log(
+            start("clarify"),
+            end("clarify", "plan"),
+            start("delivery"),
+            start("review"),
+            end("delivery", "waiting"),
+            start("delivery"),
+            start("triage"),
+        );
+        expect(show(lines).issues[0]?.rounds.map(({ stage }) => stage)).toEqual(["triage"]);
+    });
+
+    test("take the result of the delivery if a skill was the last one", () => {
+        const lines = log(start("delivery"), start("land"), end("delivery", "merged"));
+        expect(show(lines).issues[0]?.rounds.at(-1)?.result).toBe("merged");
+        const waiting = log(start("delivery"), start("recap"), end("delivery", "waiting"));
+        expect(show(waiting).issues[0]?.rounds.at(-1)?.result).toBeUndefined();
+    });
+
+    test("of Clarify are one for all issues, and end with the last of them", () => {
+        const lines = log(
+            start("clarify"),
+            start("clarify", 65),
+            end("clarify", "plan"),
+            end("clarify", "implement", 65),
+            start("delivery"),
+            { event: "start", stage: "batch-recap" },
+            start("delivery", 65),
+        );
+        expect(show(lines).outerRounds).toMatchObject([
+            { stage: "clarify", from: "18:00", to: "18:03" },
+            { stage: "batch-recap", from: "18:05", to: "18:06" },
+        ]);
+    });
+});
+
+test("a queued issue tells what Clarify found", () => {
+    const lines = log(queue({ 64: undefined }), start("clarify"), end("clarify", "plan"));
+    expect(show(lines).issues[0]).toMatchObject({ status: "queued", detail: "Clarified: plan" });
+});
+
+describe("what the human has to do", () => {
+    const pr = `${REPOSITORY}/pull/146`;
+    test.each([
+        ["deploys", /deploys or releases/, "Merge on GitHub ↗"],
+        ["project rule", /CLAUDE\.md/, "Merge on GitHub ↗"],
+        ["needs approval", /approval/, "Approve on GitHub ↗"],
+        [undefined, /Only the merge is missing/, "Merge on GitHub ↗"],
+    ])("names why a merge is left to them: %s", (reason, text, action) => {
+        const lines = log(start("delivery"), { ...end("delivery", "ready"), reason, pr });
+        expect(show(lines).issues[0]).toMatchObject({
+            headline: "Merge left to you",
+            task: { text: expect.stringMatching(text), action, url: pr, isToContinue: false },
+        });
+    });
+
+    test("is an answer on the issue, and then going on with it", () => {
+        const lines = log(start("delivery"), end("delivery", "waiting"));
+        expect(show(lines).issues[0]?.task).toMatchObject({
+            url: `${REPOSITORY}/issues/64`,
+            isToContinue: true,
+        });
+    });
+
+    test("is nothing for a merged issue", () => {
+        const lines = log(start("delivery"), end("delivery", "merged"));
+        expect(show(lines).issues[0]?.task).toBeUndefined();
+    });
+});
+
+test("the axis of a long run has only a few times on it", () => {
+    const lines = log(start("delivery"), start("implement"));
+    const run = followRun(lines, stages, REPOSITORY);
+    const now = START + 200 * MINUTE;
+    const { ticks } = createView(run, stages, { now, isAlive: true, isAsking: false });
+    expect(ticks.map(({ label }) => label)).toEqual(["18:00", "19:00", "20:00", "21:00"]);
 });
 
 test("a new run replaces the one that has ended", () => {

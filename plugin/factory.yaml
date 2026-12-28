@@ -33,6 +33,7 @@ stages:
       - The path of the watch list.
     outputs:
       - "A result: `merged`, `partly merged`, `ready` if only the merge by a human is missing, or `waiting`, with the pull request, the questions for the human, and the refinement issues it opened."
+      - "A reason if only the merge by a human is missing: `deploys` if a merge deploys or releases, `project rule` if the project keeps merging for a human, or `needs approval` if GitHub wants one from a person."
     stages:
       - id: delivery-start
         name: Start
@@ -124,6 +125,7 @@ stages:
           - The results of the project's checks on that commit.
         outputs:
           - "A result: `merged`, `ready` if only the merge by a human is missing, `changes` with the red check or the conflict, `unreviewed` with the commits that no review has seen, or `waiting` with what only a human can do."
+          - "A reason if only the merge by a human is missing: `deploys` if a merge deploys or releases, `project rule` if the project keeps merging for a human, or `needs approval` if GitHub wants one from a person."
 
       - id: delivery-end
         name: End

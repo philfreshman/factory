@@ -11,7 +11,7 @@
  * @property {string} id
  * @property {string} name
  * @property {string} kind
- * @property {string} [color]
+ * @property {import("../types/index.d.ts").StageColor} [color]
  * @property {number} titleHeight The height of the part with the name, which is the top of a group.
  */
 /** @typedef {Rect & StageText} GraphStage */
@@ -39,14 +39,14 @@ const BLUE = "#3b82f6";
 const GREEN = "#1f9d55";
 const AMBER = "#d17a0b";
 const GRAY = "#808080";
-/** @type {Record<string, string>} */
-const STAGE_COLORS = {
-    blue: "#4a7fe8",
-    orange: "#dd7230",
-    pink: "#df4f8c",
-    purple: "#9566ea",
-    green: "#2fa35c",
-    teal: "#1c9ba8",
+/** @type {Record<import("../types/index.d.ts").StageColor, string>} */
+export const STAGE_COLORS = {
+    blue: "#5b8def",
+    orange: "#e08a3c",
+    pink: "#e0609f",
+    purple: "#9b7be8",
+    green: "#3fae6a",
+    teal: "#2fa5bd",
 };
 
 /**
@@ -174,10 +174,10 @@ function drawFrame(stage, step) {
 }
 
 /** @param {GraphStage} stage */
-function drawIcon({ x, y, titleHeight, kind, color = "" }) {
+function drawIcon({ x, y, titleHeight, kind, color }) {
     const paths = { start: START_ICON, end: END_ICON }[kind] ?? BOX_ICON;
     const at = { x: x + PADDING, y: y + (titleHeight - ICON_SIZE) / 2 };
-    return drawPath(paths, at, ICON_SIZE, STAGE_COLORS[color] ?? "currentColor");
+    return drawPath(paths, at, ICON_SIZE, color ? STAGE_COLORS[color] : "currentColor");
 }
 
 /**

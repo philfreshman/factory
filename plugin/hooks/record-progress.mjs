@@ -50,6 +50,8 @@ import { DELIVERY, readStages } from "./blueprint.mjs";
 
 /** The coordinator keeps the queue in this file. The skill `deliver` says how it is written. */
 const NOTES_FILE = "factory-run.md";
+/** The result of a delivery that only lacks the merge by a human. */
+const READY = "ready";
 const PLUGIN_PREFIX = "factory:";
 const ORCHESTRATOR = "orchestrator";
 
@@ -142,10 +144,13 @@ function describeEnd(input, report, stages) {
     const stage = candidates.find(({ id }) => id === start?.stage);
     if (!stage) return undefined;
     const result = findResult(report, stage.results);
+    // The human reads the reason in the panel, once the issue is left to them.
+    const reason =
+        stage.id === DELIVERY && result === READY ? findReason(report, stage.reasons) : undefined;
     const pr = STAGES_WITH_PULL_REQUEST.has(stage.id) ? findPullRequest(report, issue) : undefined;
     return {
         issue,
-        line: { issue: issue.number, stage: stage.id, event: "end", result, agent, pr },
+        line: { issue: issue.number, stage: stage.id, event: "end", result, reason, agent, pr },
     };
 }
 
@@ -187,6 +192,20 @@ export function readNotes(notes, results) {
 export function findResult(report, words) {
     const [start = "", ...afterLabels] = report.split(/\b(?:verdict|result)\b/i);
     for (const text of [...afterLabels, start]) {
+        const word = startingWord(text, words);
+        if (word) return word;
+    }
+    return undefined;
+}
+
+/**
+ * Why a human merges, from the line of the report that is called so.
+ * @param {string} report
+ * @param {string[]} words
+ * @returns {string | undefined}
+ */
+export function findReason(report, words) {
+    for (const text of report.split(/\breason\b/i).slice(1)) {
         const word = startingWord(text, words);
         if (word) return word;
     }

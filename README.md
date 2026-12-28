@@ -72,7 +72,15 @@ Before the first issue starts, it looks at all of them and asks you what is uncl
 
 One session can do a long queue. It only keeps the queue, and each issue gets an orchestrator with a context of its own. The state is also in `factory-run.md`, beside the watch list in the memory that Claude Code keeps for the project, so `/factory:deliver` without a number goes on after an interruption.
 
-**See how it stands.** While a run goes on, the desktop app of Claude Code shows a row above the message box, such as `Factory: #64 Implement, 14 min · 2 queued`. "Show stages" opens a panel with every issue, its stages and its pull request. For the current issue it draws the blueprint, with where the issue is, how long each stage took, and the way it went. Click on an issue that is done or waits for you to see the same for that one. In the terminal the panel lists the stages instead. `/factory-progress` opens it at any time, also while Claude works. Both update by themselves, and ask nothing of Claude. They read a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, but no reports.
+**See how it stands.** While a run goes on, the desktop app of Claude Code shows a row above the message box, such as `Factory: #64 Implement, 14 min · 2 queued`. "Show stages" opens a dashboard, and `/factory-progress` does so at any time, also while Claude works. Both update by themselves, and ask nothing of Claude. The dashboard has:
+
+- **The run on one time axis,** in the colors of the stages. Point at a part to read what it was.
+- **The queue:** what needs you, what runs now, what comes next and what is done.
+- **One issue:** a lane for each stage with its rounds, and a logbook. Click a stage to see only that one there.
+- **The blueprint of an issue:** where it is, how long each stage took, and the way it went. Choose "Blueprint" instead of "Timeline" above the lanes. Only the desktop app can draw it.
+- **What waits for you,** with a link to the place on GitHub, and the reason if a merge is left to you. "Go on with it" writes the command for that issue into the message box, and you send it.
+
+"Expand" gives it the whole window, with the queue beside the issue. It all comes from a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, but no reports.
 
 The loop stops at every permission prompt, so allow the commands that it needs, such as `gh pr merge`, before you leave it alone.
 
@@ -111,5 +119,5 @@ The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/
 - Rules and skills are instructions, which Claude can miss. The hook catches the usual commands, not every way to write them, and it doesn't know how your project deploys. `/factory:init` adds the ones it finds to `permissions.ask` in the project's `.claude/settings.json`. Check that list, and protect your branches on GitHub too.
 - The app shows only the folders and files of `plugin/` that it knows, such as `agents/` and `rules/`, so that no private file ends up in it. It doesn't show hooks in the frontmatter of an agent or a skill.
 - The row and the panel show the run of the session that you look at. The stages Recap, Refine and Land don't tell when they end, so each one counts as running until the next one starts or the issue is done.
-- The graph in the panel can't be clicked, because the desktop app shows it as a picture.
+- The blueprint in the panel can't be clicked, because the desktop app shows it as a picture.
 - The app shows the factory, not its runs. For those, look at the panel in Claude Code, or filter issues by the labels `factory:working`, `factory:needs-discussion` and `factory:needs-human`.
