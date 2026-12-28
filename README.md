@@ -30,7 +30,17 @@ Open Claude Code in this folder and say what should change. "Change in Claude Co
 
 ## Run it
 
-It needs [Claude Code](https://code.claude.com), Node.js for the hooks, and the [GitHub CLI](https://cli.github.com), signed in. The plugin isn't published yet, so start Claude Code in your project with the folder from this repository:
+It needs [Claude Code](https://code.claude.com), Node.js for the hooks, and the [GitHub CLI](https://cli.github.com), signed in. This repository is also the marketplace of the plugin, so add it and install the plugin from it:
+
+```bash
+claude plugin marketplace add philfreshman/factory
+```
+
+```bash
+claude plugin install factory@factory
+```
+
+To try a change to the factory before it is released, start Claude Code in a project with the folder from this repository instead:
 
 ```bash
 claude --plugin-dir <path to this repository>/plugin
@@ -84,16 +94,17 @@ The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/
 
 ## What is where
 
-| Path                             | What it holds                                                                                                                  |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `plugin/factory.yaml`            | The blueprint: stages, who does them, and when the next one starts                                                             |
-| `plugin/agents/`                 | The orchestrator of an issue, and one worker for each of its stages                                                            |
-| `plugin/skills/`                 | `init` sets up a project, `deliver` runs the queue, `land` merges, `recap` sums up a run, `refine` finds how to do better      |
-| `plugin/rules/`                  | What holds in more than one stage. `init` copies them into a project                                                           |
-| `plugin/hooks/`                  | Asks you before the usual commands that release, start a workflow or change the repository. Records and shows how a run stands |
-| `.claude/skills/change-factory/` | Says how to change all this                                                                                                    |
-| `model/`                         | Reads `plugin/` for the app and finds broken references                                                                        |
-| `src/`                           | The app                                                                                                                        |
+| Path                              | What it holds                                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin/factory.yaml`             | The blueprint: stages, who does them, and when the next one starts                                                             |
+| `plugin/agents/`                  | The orchestrator of an issue, and one worker for each of its stages                                                            |
+| `plugin/skills/`                  | `init` sets up a project, `deliver` runs the queue, `land` merges, `recap` sums up a run, `refine` finds how to do better      |
+| `plugin/rules/`                   | What holds in more than one stage. `init` copies them into a project                                                           |
+| `plugin/hooks/`                   | Asks you before the usual commands that release, start a workflow or change the repository. Records and shows how a run stands |
+| `.claude-plugin/marketplace.json` | Offers the plugin to `claude plugin install`                                                                                   |
+| `.claude/skills/change-factory/`  | Says how to change all this                                                                                                    |
+| `model/`                          | Reads `plugin/` for the app and finds broken references                                                                        |
+| `src/`                            | The app                                                                                                                        |
 
 ## Limits
 
