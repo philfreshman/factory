@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { reasonToAsk, splitCommands } from "../plugin/hooks/guard.mjs";
+import { reasonToAsk } from "../plugin/hooks/guard.mjs";
 
 const GUARD = fileURLToPath(new URL("../plugin/hooks/guard.mjs", import.meta.url));
 
@@ -68,10 +68,6 @@ describe("lets through", () => {
     ])("%s", (command) => {
         expect(reasonToAsk(command)).toBeUndefined();
     });
-});
-
-test("quotes keep separators inside a word", () => {
-    expect(splitCommands(`a "b; c" 'd && e' | f`)).toEqual([["a", "b; c", "d && e"], ["f"]]);
 });
 
 describe("as a hook", () => {

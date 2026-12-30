@@ -19,7 +19,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DELIVERY, readStages } from "./blueprint.mjs";
-import { fromProgram, splitCommands } from "./guard.mjs";
+import { fromProgram, splitCommands } from "./shell.mjs";
 
 /** @typedef {import("./blueprint.mjs").Stage} Stage */
 /** @typedef {import("./progress.mjs").LogLine} LogLine */

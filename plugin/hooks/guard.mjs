@@ -4,14 +4,9 @@
 
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-const GH_OPTIONS_WITH_VALUE = new Set(["-R", "--repo", "--hostname"]);
+import { fromProgram, GH_OPTIONS_WITH_VALUE, splitCommands, withoutOptions } from "./shell.mjs";
 
 const SHELLS = new Set(["bash", "sh", "zsh"]);
-/** Words that may stand in front of the program. */
-const PREFIXES = new Set(
-    "env command sudo exec time timeout if then elif else while until do { !".split(" "),
-);
 
 /** Words of `gh` commands that a human decides on. */
 const GH_GATES = [
@@ -38,58 +33,6 @@ const GH_API_OPTIONS_WITH_VALUE = new Set(
         " ",
     ),
 );
-
-/** The text of a heredoc is data. Keeps the rest of the line that starts it. */
-const HEREDOC = /(?<!<)<<-?\s*(["']?)(\w+)\1([^\n]*)\n(?:.*?\n)?\s*\2(?=\n|$)/gs;
-const WORD = /(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|()<>"'\\])+/s;
-const REDIRECT = new RegExp(`(?:\\d+|&)?(?:>>|>\\||>|<)(?:&[\\d-]+|\\s*${WORD.source})`, "s");
-const TOKENS = new RegExp(`${REDIRECT.source}|(${WORD.source})|([;&|()\\n])`, "gs");
-
-/**
- * Splits a shell command into simple commands, each a list of words, without redirects and the text
- * of heredocs. Quotes keep words together.
- * @param {string} command
- * @returns {string[][]}
- */
-export function splitCommands(command) {
-    /** @type {string[][]} */
-    const commands = [[]];
-    const joined = command.replaceAll(HEREDOC, "$3").replaceAll("\\\n", " ");
-    for (const [, word, separator] of joined.matchAll(TOKENS)) {
-        if (separator) commands.push([]);
-        else if (word) commands.at(-1)?.push(withoutQuotes(word));
-    }
-    return commands.filter((words) => words.length > 0);
-}
-
-/** @param {string} word */
-function withoutQuotes(word) {
-    return word.replaceAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|\\(.)/gs, (_, double, single, escaped) =>
-        double === undefined ? (single ?? escaped) : double.replaceAll(/\\(["\\$`])/g, "$1"),
-    );
-}
-
-/**
- * The words from the program on, without what may stand in front: `FOO=bar`, `then`, `timeout 60`.
- * @param {string[]} words
- */
-export function fromProgram(words) {
-    const start = words.findIndex(
-        (word) => !/^(\w+=|-|\d+[smhd]?$)/.test(word) && !PREFIXES.has(word),
-    );
-    return start === -1 ? [] : words.slice(start);
-}
-
-/**
- * Takes the options out, together with the values of those that have one.
- * @param {string[]} words
- * @param {Set<string>} optionsWithValue
- */
-function withoutOptions(words, optionsWithValue) {
-    return words.filter(
-        (word, index) => !word.startsWith("-") && !optionsWithValue.has(words[index - 1] ?? ""),
-    );
-}
 
 /** @param {string[]} args words after `gh` */
 function reasonForGh(args) {
