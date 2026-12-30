@@ -269,6 +269,32 @@ describe("notes that were changed without Write or Edit", () => {
         endTurn();
         expect(readQueues()).toHaveLength(2);
     });
+
+    test("are read when Claude stops in the second run of a session, until that one ends", () => {
+        writeNotes(notesOf("running", entry(64)));
+        writeNotes(notesOf("ended", entry(64, ": merged")));
+        startDelivery("Issue: https://github.com/owner/repo/issues/80");
+        writeNotesUnseen(notesOf("running", entry(80), entry(81)), home);
+        endTurn();
+        writeNotesUnseen(notesOf("ended", entry(80, ": merged"), entry(81, ": waiting")), home);
+        endTurn();
+        expect(readQueues().slice(2)).toEqual([
+            {
+                isEnded: false,
+                issues: [
+                    [80, undefined],
+                    [81, undefined],
+                ],
+            },
+            {
+                isEnded: true,
+                issues: [
+                    [80, "merged"],
+                    [81, "waiting"],
+                ],
+            },
+        ]);
+    });
 });
 
 test("knows when the notes call the run ended", () => {

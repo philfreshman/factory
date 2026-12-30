@@ -230,7 +230,8 @@ function listNotes({ tool_input: toolInput, transcript_path: transcript }, known
  */
 function isOfThisRun({ isEnded, issues = [] }, lines, last, entry) {
     if (isEnded && last?.isEnded !== false) return false;
-    const before = last?.isEnded ? [] : lines;
+    // What came after the end of a run belongs to the next one.
+    const before = last?.isEnded ? lines.slice(lines.indexOf(last) + 1) : lines;
     const known = new Set([
         entry?.line.issue,
         ...before.flatMap((line) => [line.issue, ...(line.issues ?? []).map(numberOf)]),
