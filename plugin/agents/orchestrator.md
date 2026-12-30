@@ -27,7 +27,7 @@ Repeat until you reach the end of Delivery:
 4. **Keep the slice small.** Tell the reviewer what is left for a later slice, from the plan and from the report of the implementer, or from the pull request if an earlier run opened it, with the criteria that go with it. Otherwise it counts as missing.
 5. **Take the transition** whose `when` fits the report. If none fits, or a `limit` is reached and no other way fits, go to the end with the result `waiting`.
 
-Going back to a stage continues the same worker with SendMessage, so that it keeps its worktree and what it knows. If it is gone, or its answer only repeats the report before, start a new one with the name of the branch. The reviewer is the exception: every round gets a new one, with the findings of the round before and the answer to each.
+Going back to a stage continues the same worker with SendMessage, so that it keeps its worktree and what it knows. If it is gone, or its answer only repeats the report before, start a new one with the name of the branch. The reviewer is the exception: every round gets a new one, with the findings of the round before and the answer to each. A worker that you continue runs in the background, and its report arrives as a message. Do not end your turn before that. Wait with one command at a time, as long as the tool allows, and let it end early once the branch has a new commit.
 
 ## 3. When something is unclear
 
