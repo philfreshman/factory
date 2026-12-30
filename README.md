@@ -76,10 +76,10 @@ One session can do a long queue. It only keeps the queue, and each issue gets an
 
 - **The run on one time axis,** in the colors of the stages. Point at a part to read what it was.
 - **The whole queue** in the order of the work: what is done, what needs you, what runs now and what comes next.
-- **One issue:** a lane for each stage with its rounds, and a logbook. Click a stage to see only that one there.
+- **One issue:** a lane for each stage with its rounds, and a logbook. Click a stage to see only that one there. While a stage runs, it also names its pull request, and says when the stage pushed last, and how long ago an agent was last active. An agent can be quiet for minutes during a long test run.
 - **What waits for you,** with a link to the place on GitHub, and the reason if a merge is left to you. "Go on with it" writes the command for that issue into the message box, and you send it.
 
-"Expand" gives it the whole window, with the queue beside the issue. It all comes from a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, and where the notes of the run are, but no reports.
+"Expand" gives it the whole window, with the queue beside the issue. It all comes from a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, the pull requests, the times of pushes and where the notes of the run are, but no reports.
 
 The loop stops at every permission prompt, so allow the commands that it needs, such as `gh pr merge`, before you leave it alone.
 
@@ -117,5 +117,5 @@ The idea comes from the skill [retro](https://github.com/mattpocock/skills/blob/
 
 - Rules and skills are instructions, which Claude can miss. The hook catches the usual commands, not every way to write them, and it doesn't know how your project deploys. `/factory:init` adds the ones it finds to `permissions.ask` in the project's `.claude/settings.json`. Check that list, and protect your branches on GitHub too.
 - The app shows only the folders and files of `plugin/` that it knows, such as `agents/` and `rules/`, so that no private file ends up in it. It doesn't show hooks in the frontmatter of an agent or a skill.
-- The row and the panel show the run of the session that you look at. The stages Recap, Refine and Land don't tell when they end, so each one counts as running until the next one starts or the issue is done. If Claude changes the queue with a command, the panel shows it once the next stage starts or ends, or Claude stops. The queue can hold more issues than the run will do, because the panel doesn't know the maximum.
+- The row and the panel show the run of the session that you look at. The stages Recap, Refine and Land don't tell when they end, so each one counts as running until the next one starts or the issue is done. A push or a pull request shows once the command that made it has ended, and not at all if the agent ran that command in the background. If Claude changes the queue with a command, the panel shows it once the next stage starts or ends, or Claude stops. The queue can hold more issues than the run will do, because the panel doesn't know the maximum.
 - The app shows the factory, not its runs. For those, look at the panel in Claude Code, or filter issues by the labels `factory:working`, `factory:needs-discussion` and `factory:needs-human`.

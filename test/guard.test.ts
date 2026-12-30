@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { reasonToAsk, splitCommands } from "../plugin/hooks/guard.mjs";
+import { reasonToAsk } from "../plugin/hooks/guard.mjs";
 
 const GUARD = fileURLToPath(new URL("../plugin/hooks/guard.mjs", import.meta.url));
 
@@ -37,6 +37,7 @@ describe("asks a human", () => {
         "timeout 60 gh release create v1",
         "bash -c 'gh release create v1'",
         "bash -e -c 'gh release create v1'",
+        'url="$(gh release create v1)"; echo "$url"',
         "cat > notes.md <<'EOF'\nText\nEOF\ngh release create v1",
     ])("%s", (command) => {
         expect(reasonToAsk(command)).toBeTypeOf("string");
@@ -65,13 +66,11 @@ describe("lets through", () => {
         "echo gh release create v1",
         "git commit -F - <<'EOF'\ndocs: gates\n\ngh release create v1\nEOF",
         "bash deploy.sh",
+        "echo 'run $(gh release create v1)'",
+        'echo "run \\$(gh release create v1)"',
     ])("%s", (command) => {
         expect(reasonToAsk(command)).toBeUndefined();
     });
-});
-
-test("quotes keep separators inside a word", () => {
-    expect(splitCommands(`a "b; c" 'd && e' | f`)).toEqual([["a", "b; c", "d && e"], ["f"]]);
 });
 
 describe("as a hook", () => {

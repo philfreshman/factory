@@ -162,6 +162,191 @@ describe("a stage", () => {
     });
 });
 
+describe("work within a stage", () => {
+    const IMPLEMENTER = { agent_id: "a2", agent_type: "factory:implementer" };
+    const PULL_REQUEST = "https://github.com/owner/repo/pull/146";
+    let worktree: string;
+
+    function git(...args: string[]): string {
+        const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
+        const { status, stdout, stderr } = spawnSync("git", [...identity, ...args], {
+            cwd: worktree,
+            encoding: "utf8",
+        });
+        expect({ status, stderr: status === 0 ? "" : stderr }).toEqual({ status: 0, stderr: "" });
+        return stdout.trim();
+    }
+
+    const commit = () => git("commit", "-q", "--allow-empty", "-m", "A step");
+
+    /** What Claude Code sends once a command has ended. A red one has only the text of its error. */
+    function finishCommand(command: string, output = "", caller: object = IMPLEMENTER): void {
+        send({
+            hook_event_name: "PostToolUse",
+            tool_name: "Bash",
+            tool_input: { command },
+            tool_response: { stdout: output, stderr: "" },
+            cwd: worktree,
+            ...caller,
+        });
+    }
+
+    function failCommand(command: string, error: string): void {
+        send({
+            hook_event_name: "PostToolUseFailure",
+            tool_name: "Bash",
+            tool_input: { command },
+            error,
+            cwd: worktree,
+            ...IMPLEMENTER,
+        });
+    }
+
+    /** The lines after the start of the delivery and of its stage. */
+    const readWork = () => readLog().slice(2);
+
+    beforeEach(() => {
+        const remote = join(home, "remote.git");
+        worktree = join(home, "worktree");
+        mkdirSync(worktree);
+        git("init", "-q", "--bare", remote);
+        git("init", "-q", "-b", "feat/x");
+        git("remote", "add", "origin", remote);
+        commit();
+        writePrompt("a1", ISSUE_LINE);
+        writePrompt("a2", ISSUE_LINE);
+        callTool("Agent", { subagent_type: "factory:orchestrator", prompt: ISSUE_LINE });
+        const input = { subagent_type: "factory:implementer", prompt: ISSUE_LINE };
+        callTool("Agent", input, ORCHESTRATOR);
+    });
+
+    test("records a push with its time, also one that prints nothing", () => {
+        git("push", "-q", "-u", "origin", "feat/x");
+        const seconds = git("log", "-g", "-1", "--date=unix", "--format=%gd", "origin/feat/x");
+        finishCommand("bun test && git push -q -u origin feat/x 2>&1 | tail -3");
+        expect(readWork()).toEqual([
+            { issue: 64, event: "push", agent: "a2", pushedAt: expect.any(String) },
+        ]);
+        const [push] = readWork() as { pushedAt: string }[];
+        expect(seconds).toContain(String(Date.parse(push?.pushedAt ?? "") / 1000));
+    });
+
+    test("records a push from a detached worktree", () => {
+        git("switch", "-q", "--detach");
+        commit();
+        git("push", "-q", "origin", "HEAD:refs/heads/feat/y");
+        finishCommand("git push origin HEAD:feat/y");
+        expect(readWork()).toMatchObject([{ event: "push" }]);
+    });
+
+    test("records a push that the same command has added a commit to", () => {
+        git("push", "-q", "-u", "origin", "feat/x");
+        commit();
+        finishCommand("git push && git commit --allow-empty -m 'A step'");
+        expect(readWork()).toMatchObject([{ event: "push" }]);
+    });
+
+    test.each([
+        ["an option of git", "git -C worktree push"],
+        ["a cd", "cd worktree && git push"],
+        ["a cd from the home folder", "cd ~/worktree && git push"],
+        ["a cd that is done already", "cd elsewhere/worktree && git push", "worktree"],
+        ["a cd in a subshell", "(cd elsewhere && bun test); git push", "worktree"],
+    ])("records a push from a folder named by %s", (_name, command, folder = "") => {
+        git("push", "-q", "-u", "origin", "feat/x");
+        finishCommand(command, "", { ...IMPLEMENTER, cwd: join(home, folder) });
+        expect(readWork()).toMatchObject([{ event: "push" }]);
+    });
+
+    test("records no push of somebody else to the default branch", () => {
+        git("push", "-q", "origin", "HEAD:refs/heads/main");
+        git("remote", "set-head", "origin", "main");
+        commit();
+        finishCommand("git push 2>&1 | tail -1", "error: failed to push some refs");
+        expect(readWork()).toEqual([]);
+
+        git("push", "-q", "-u", "origin", "feat/x");
+        finishCommand("bash -lc 'git push -u origin feat/x'");
+        expect(readWork()).toMatchObject([{ event: "push" }]);
+    });
+
+    test.each([
+        ["of a repository that is named first", "gh -R owner/repo pr create --fill"],
+        ["with the other word for it", "gh pr new --fill"],
+        ["in a substitution", 'url="$(gh pr create --title "A b" --fill)"; echo "$url"'],
+    ])("records a pull request %s", (_name, command) => {
+        finishCommand(command, PULL_REQUEST);
+        expect(readWork()).toMatchObject([{ event: "pull-request", pr: PULL_REQUEST }]);
+    });
+
+    test("records no push that failed or had nothing to do", () => {
+        failCommand("git push origin feat/x", "Exit code 1\n! [rejected] feat/x -> feat/x");
+        finishCommand("git push origin feat/x 2>&1 | tail -3", "error: failed to push some refs");
+        expect(readWork()).toEqual([]);
+
+        git("push", "-q", "-u", "origin", "feat/x");
+        finishCommand("git push");
+        finishCommand("git push", "Everything up-to-date");
+        expect(readWork()).toHaveLength(1);
+        commit();
+        finishCommand("git push 2>&1 | tail -1", "error: failed to push some refs");
+        expect(readWork()).toHaveLength(1);
+    });
+
+    test("records no push from before the delivery", () => {
+        git("push", "-q", "-u", "origin", "feat/x");
+        const later = formatTime(new Date(Date.now() + 60_000));
+        const start = { time: later, issue: 64, stage: "delivery", event: "start" };
+        writeFileSync(logPath(), `${JSON.stringify(start)}\n`);
+        finishCommand("git push", "Everything up-to-date");
+        expect(readLog()).toHaveLength(1);
+    });
+
+    test("records the pull request once, also if a later part of the command is red", () => {
+        const command = "gh pr create --draft --title x --body-file b.md; gh pr checks";
+        failCommand(command, `Exit code 8\n${PULL_REQUEST}\nbuild\tpending`);
+        finishCommand(command, `${PULL_REQUEST}\n`);
+        expect(readWork()).toEqual([
+            { issue: 64, event: "pull-request", agent: "a2", pr: PULL_REQUEST },
+        ]);
+    });
+
+    test("records both from one command", () => {
+        git("push", "-q", "-u", "origin", "feat/x");
+        finishCommand("git push -u origin feat/x\ngh pr create --draft --fill", PULL_REQUEST);
+        expect(readWork()).toMatchObject([{ event: "push" }, { event: "pull-request" }]);
+    });
+
+    test("records no pull request that failed or is only talked about", () => {
+        failCommand("gh pr create --fill", "Exit code 1\npull request create failed: no commits");
+        finishCommand("gh pr view 146 --json url --jq .url", PULL_REQUEST);
+        finishCommand("echo 'then run gh pr create'", PULL_REQUEST);
+        finishCommand("gh pr create --fill", "https://github.com/other/repo/pull/1");
+        expect(readWork()).toEqual([]);
+    });
+
+    test("doesn't hide the stage of a worker that gets a message after its push", () => {
+        stop("a2", "implementer", "**Result:** `pushed`");
+        git("push", "-q", "-u", "origin", "feat/x");
+        finishCommand("git push");
+        callTool("SendMessage", { to: "a2", message: "Findings" }, ORCHESTRATOR);
+        expect(readLog().at(-1)).toMatchObject({ stage: "implement", event: "start" });
+    });
+
+    test("records the pull request without a repository to ask", () => {
+        const command = "git push && gh pr create --fill";
+        finishCommand(command, PULL_REQUEST, { ...IMPLEMENTER, cwd: home });
+        expect(readWork()).toMatchObject([{ event: "pull-request" }]);
+    });
+
+    test("records nothing for a command of somebody else", () => {
+        git("push", "-q", "-u", "origin", "feat/x");
+        finishCommand("git push", "", { agent_id: undefined, agent_type: undefined });
+        finishCommand("git push", "", { agent_id: "a2", agent_type: "general-purpose" });
+        expect(readWork()).toEqual([]);
+    });
+});
+
 test("records the queue from the notes of the coordinator", () => {
     writeNotes(
         `State: running\n\n## Queue\n\n1. [#64 Manage [old] images](${ISSUE}): partly merged\n2. [#65 Add](https://github.com/owner/repo/issues/65): waits for #64`,
