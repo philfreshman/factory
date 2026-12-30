@@ -536,6 +536,42 @@ describe("an issue in slices", () => {
         expect(ready).toMatchObject({ detail: "Slice 2 of 3", task: { isToContinue: true } });
     });
 
+    test("merges no second slice when its orchestrator is continued", () => {
+        const slices = ["Store", "Show"].map((title) => ({ title, isMerged: false }));
+        const ended = end("delivery", "next slice");
+        const lines = log(
+            queue({ 64: undefined }),
+            start("delivery"),
+            start("plan"),
+            { ...end("plan"), slices },
+            ended,
+            { ...start("delivery"), agent: "a1" },
+            ended,
+        );
+        const states = show(lines).issues[0]?.slices.map(({ state }) => state);
+        expect(states).toEqual(["merged", "current"]);
+    });
+
+    test("keeps the pull request of a slice that the human merged", () => {
+        const pr = `${REPOSITORY}/pull/70`;
+        const slices = ["Store", "Show"].map((title) => ({ title, isMerged: false }));
+        const replanned = slices.map((slice, index) => ({ ...slice, isMerged: index === 0 }));
+        const lines = log(
+            queue({ 64: undefined }),
+            start("delivery"),
+            start("plan"),
+            { ...end("plan"), slices },
+            { ...end("delivery", "ready"), pr },
+            start("delivery"),
+            start("plan"),
+            { ...end("plan"), slices: replanned },
+        );
+        expect(show(lines).issues[0]?.slices).toMatchObject([
+            { state: "merged", pr },
+            { state: "current" },
+        ]);
+    });
+
     test("is at work again with the next slice, and merged after the last one", () => {
         const next = [...merged, queue({ 64: "next slice" }), start("delivery"), start("triage")];
         expect(show(log(...next)).issues[0]).toMatchObject({

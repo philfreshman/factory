@@ -44,7 +44,7 @@ export type SliceView = {
     title: string;
     /** `current` is the one that is being built, or comes next. */
     state: "merged" | "current" | "later";
-    /** Missing if another session merged it. */
+    /** Also there while the merge is left to the human. Missing if another session merged it. */
     pr?: string;
 };
 

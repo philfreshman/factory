@@ -96,11 +96,13 @@ import { DELIVERY } from "./blueprint.mjs";
 const DONE = "merged";
 /** One slice of a big issue is merged, and the next one starts without the human. */
 const NEXT_SLICE = "next slice";
+/** The pull request only lacks the merge by a human. */
+const READY = "ready";
 /** The results after which the pull request of this delivery is merged. */
 const MERGED_RESULTS = new Set([DONE, NEXT_SLICE, "partly merged"]);
 /** What the human has to do, by the result of the delivery. */
 const TASKS = new Map([
-    ["ready", "Merge left to you"],
+    [READY, "Merge left to you"],
     ["partly merged", "Partly merged, the rest waits for your answer"],
     ["waiting", "Waits for your answer"],
 ]);
@@ -237,8 +239,10 @@ function followDelivery(run, issue, { event, result, reason, agent }, time, inne
     if (!agent) {
         const history = issue.history.filter(({ stage }) => !innerStages.has(stage));
         Object.assign(issue, { visits: {}, history, stage: undefined, since: time });
+        // An orchestrator that is continued may have merged its slice already.
+        issue.isSliceOpen = true;
     }
-    Object.assign(issue, { status: "running", result: undefined, isSliceOpen: true });
+    Object.assign(issue, { status: "running", result: undefined });
     visit(issue, DELIVERY, time);
 }
 
@@ -346,9 +350,12 @@ function planSlices(issue, planned) {
  */
 function mergeSlices(issue, result) {
     // An orchestrator can report twice about the same end.
-    if (!result || !MERGED_RESULTS.has(result) || !issue.isSliceOpen) return;
-    issue.isSliceOpen = false;
+    if (!result || !issue.isSliceOpen) return;
     const current = issue.slices.find(({ isMerged }) => !isMerged);
+    // Only the next plan tells that the human has merged it, and that plan has no link.
+    if (result === READY && current) current.pr = issue.pr;
+    if (!MERGED_RESULTS.has(result)) return;
+    issue.isSliceOpen = false;
     if (current) Object.assign(current, { isMerged: true, pr: issue.pr });
     if (result === DONE) for (const slice of issue.slices) slice.isMerged = true;
 }
@@ -566,7 +573,7 @@ function describeTask({ status, result, reason, url, pr, slices }) {
         return { text, action: "Look at the issue ↗", url, isToContinue: true };
     }
     if (status !== "waiting") return undefined;
-    if (result === "ready") {
+    if (result === READY) {
         const text =
             MERGE_REASONS.get(reason ?? "") ?? "Only the merge is missing. It's left to you.";
         const hasMoreSlices = slices.filter(({ isMerged }) => !isMerged).length > 1;
