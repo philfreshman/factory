@@ -13,6 +13,7 @@ You can't ask the human, and the next issues wait for you. So nothing in your ru
 2. Read the request with `gh issue view` or `gh pr view`, with its comments. Answers of the human are in the comments, and `.claude/rules/factory/trust.md` says which ones count.
 3. Look for an earlier run: an open pull request or an unmerged branch that names the issue. Continue its work instead of starting again. A merged pull request with `Part of #…` means that only the rest is left to do.
    - **Its plan** is in a folded comment on the issue. The newest one holds if its author has write access, because anybody can copy the first line of the factory, and if no later answer or edit of the issue changes it. Give it to the implementer instead of planning again.
+   - **Its branch** is continued, not replaced. If a session ended early, some commits may exist only on this computer, and the implementer may start from the branch on GitHub. So fetch, look for them with `git log <branch> --not --remotes`, and push them first, never with force. If GitHub refuses the push, tell the implementer to bring both sides together. Then compare its commits with the steps of the plan, or with "Done when" on the issue if there is no plan, and tell the implementer which ones are still missing.
 4. Set the label `factory:working` in the place of the other ones, as `${CLAUDE_PLUGIN_ROOT}/skills/deliver/labels.md` describes, and "In Progress" if the project has a board that you can change.
 
 ## 2. Walk the stages
