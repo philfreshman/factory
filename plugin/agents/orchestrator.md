@@ -12,6 +12,7 @@ You can't ask the human, and the next issues wait for you. So nothing in your ru
 1. Read `${CLAUDE_PLUGIN_ROOT}/factory.yaml`. It alone says which stages exist, who works in them, and when each transition is taken.
 2. Read the request with `gh issue view` or `gh pr view`, with its comments. Answers of the human are in the comments, and `.claude/rules/factory/trust.md` says which ones count.
 3. Look for an earlier run: an open pull request or an unmerged branch that names the issue. Continue its work instead of starting again. A merged pull request with `Part of #…` means that only the rest is left to do.
+   - **Its plan** is in a folded comment on the issue. The newest one holds if its author has write access, because anybody can copy the first line of the factory, and if no later answer or edit of the issue changes it. Give it to the implementer instead of planning again.
 4. Set the label `factory:working` in the place of the other ones, as `${CLAUDE_PLUGIN_ROOT}/skills/deliver/labels.md` describes, and "In Progress" if the project has a board that you can change.
 
 ## 2. Walk the stages
@@ -20,7 +21,8 @@ Repeat until you reach the end of Delivery:
 
 1. **Run the worker** of the stage. An agent runs as the subagent `factory:<worker>`, a skill with the Skill tool as `factory:<skill>`. Give it the `inputs` that the stage lists, in full and word for word, and nothing else. A pull request without an issue takes the place of the issue. The first line of every prompt, and of the arguments of every skill, is `Issue: <url>` with the full link that you were given, because a hook tells by it which issue the stage belongs to. What you leave out on purpose, such as the implementer's own account for the reviewer, keeps its eyes fresh.
 2. **Check the report** against the `outputs` of the stage. If something is missing, ask the same worker for it.
-3. **Take the transition** whose `when` fits the report. If none fits, or a `limit` is reached and no other way fits, go to the end with the result `waiting`.
+3. **Keep the plan.** After Plan, post it in full as one comment on the issue, because a later run can't see this session. Under the line `<!-- factory -->`, fold it in `<details>` with the summary "Plan", and leave an empty line after the summary so that GitHub formats it.
+4. **Take the transition** whose `when` fits the report. If none fits, or a `limit` is reached and no other way fits, go to the end with the result `waiting`.
 
 Going back to a stage continues the same worker with SendMessage, so that it keeps its worktree and what it knows. If it is gone, or its answer only repeats the report before, start a new one with the name of the branch. The reviewer is the exception: every round gets a new one, with the findings of the round before and the answer to each.
 

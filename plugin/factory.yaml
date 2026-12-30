@@ -38,7 +38,7 @@ stages:
       - id: delivery-start
         name: Start
         kind: start
-        summary: The orchestrator reads the request, looks for work from an earlier run, and marks the issue as being worked on.
+        summary: The orchestrator reads the request, looks for the plan and the work of an earlier run, and marks the issue as being worked on.
 
       - id: triage
         name: Triage
@@ -60,7 +60,7 @@ stages:
         inputs:
           - The issue and the report of triage.
         outputs:
-          - Steps that can be committed one by one, acceptance criteria, and questions for the human, each with the steps that wait for its answer.
+          - Steps that can be committed one by one, acceptance criteria, and questions for the human, each with the steps that wait for its answer. The orchestrator keeps them in a comment on the issue.
 
       - id: implement
         name: Implement
@@ -213,11 +213,11 @@ transitions:
 
   - from: triage
     to: plan
-    when: The verdict is `plan`, because the work is large, touches security, or leaves a question open.
+    when: The verdict is `plan`, because the work is large, touches security, or leaves a question open, and no plan of an earlier run still holds.
 
   - from: triage
     to: implement
-    when: The verdict is `implement`.
+    when: The verdict is `implement`, or it is `plan` and the plan of an earlier run still holds.
 
   - from: triage
     to: recap
