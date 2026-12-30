@@ -2,68 +2,117 @@
 // writes it into the logbook.
 
 import { execFileSync } from "node:child_process";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
 import { DELIVERY } from "./blueprint.mjs";
 import { fromProgram, GH_OPTIONS_WITH_VALUE, splitCommands, withoutOptions } from "./shell.mjs";
 
 /** @typedef {import("./progress.mjs").LogLine} LogLine */
 
 /**
- * What a command tries to publish.
- * @typedef {{ hasPush: boolean, hasPullRequest: boolean }} Attempt
+ * What a command tries to publish, and the folders whose repository can tell whether a push arrived.
+ * @typedef {{ pushFolders: string[], hasPullRequest: boolean }} Attempt
  */
 
 /** Most commands are neither, and need no closer look. */
 const MAY_PUBLISH = /\bpush\b|\bpr\b[^]*\bcreate\b/;
-const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c"]);
-/** How git writes down a push that arrived, with its time in seconds. */
-const PUSH_RECORD = /@\{(\d+)\} update by push/;
+const FOLDER_OPTION = "-C";
+const GIT_OPTIONS_WITH_VALUE = new Set([FOLDER_OPTION, "-c"]);
+const HOME_PREFIX = /^~(?=\/|$)/;
+/** What git writes down for a push that arrived. */
+const PUSH_MESSAGE = "^update by push";
+/** The time of such a record, in seconds. */
+const RECORD_TIME = /@\{(\d+)\}$/;
 const GIT_TIMEOUT_MS = 5000;
 const SECOND_MS = 1000;
 
 /**
  * @param {string} command
+ * @param {string | undefined} cwd
  * @returns {Attempt | undefined} Undefined for a command that publishes nothing.
  */
-export function findAttempt(command) {
+export function findAttempt(command, cwd) {
     if (!MAY_PUBLISH.test(command)) return undefined;
     const programs = splitCommands(command).map(fromProgram);
-    const hasPush = programs.some(
-        ([program, ...args]) =>
-            program === "git" && withoutOptions(args, GIT_OPTIONS_WITH_VALUE)[0] === "push",
-    );
+    const pushFolders = cwd ? findPushFolders(programs, cwd) : [];
     const hasPullRequest = programs.some(([program, ...args]) => {
         const [topic, action] = withoutOptions(args, GH_OPTIONS_WITH_VALUE);
         return program === "gh" && topic === "pr" && action === "create";
     });
-    return hasPush || hasPullRequest ? { hasPush, hasPullRequest } : undefined;
+    return pushFolders.length > 0 || hasPullRequest ? { pushFolders, hasPullRequest } : undefined;
 }
 
 /**
- * When the commit of the worktree was pushed, if this delivery did it and it isn't written down yet. Git
- * itself is asked, because `git push -q` prints nothing, and `git push | tail` is green when it failed.
- * @param {string | undefined} cwd
+ * The folders that the command pushes from. `cwd` is always one of them, because a `cd` can be in a
+ * subshell, name a variable, or be done already in the `cwd` that the hook gets.
+ * @param {string[][]} programs
+ * @param {string} cwd
+ * @returns {string[]} Empty if nothing is pushed.
+ */
+function findPushFolders(programs, cwd) {
+    /** @type {Set<string>} */
+    const folders = new Set();
+    let folder = cwd;
+    for (const [program, ...args] of programs) {
+        if (program === "cd") folder = enter(folder, args[0]);
+        if (program !== "git") continue;
+        if (withoutOptions(args, GIT_OPTIONS_WITH_VALUE)[0] !== "push") continue;
+        const options = args.slice(0, args.indexOf("push"));
+        const named = options.filter((_, index) => options[index - 1] === FOLDER_OPTION);
+        folders.add(cwd).add(named.reduce(enter, folder));
+    }
+    return [...folders];
+}
+
+/**
+ * @param {string} folder
+ * @param {string} [path]
+ */
+function enter(folder, path = "") {
+    return resolve(folder, path.replace(HOME_PREFIX, homedir()));
+}
+
+/**
+ * When the work of a delivery was pushed last, if that isn't written down yet. Git itself is asked,
+ * because `git push -q` prints nothing, and `git push | tail` is green when it failed.
+ * @param {string[]} folders
  * @param {LogLine[]} lines The ones of the issue.
  * @returns {Date | undefined}
  */
-export function findPush(cwd, lines) {
+export function findPush(folders, lines) {
     const delivery = lines.findLast(({ stage, event }) => stage === DELIVERY && event === "start");
-    if (!cwd || !delivery) return undefined;
+    if (!delivery) return undefined;
     const known = lines.findLast(({ event }) => event === "push")?.pushedAt;
+    const latest = Math.max(0, ...folders.flatMap(listPushes));
+    const isNew = latest >= Date.parse(delivery.time) && !(known && latest <= Date.parse(known));
+    return isNew ? new Date(latest) : undefined;
+}
+
+/**
+ * The pushes of the commits that the worktree is built on. The last one may no longer be its newest
+ * commit, when the same command has gone on after the push.
+ * @param {string} folder
+ * @returns {number[]} In milliseconds.
+ */
+function listPushes(folder) {
     const branches = runGit(
-        cwd,
+        folder,
         "for-each-ref",
-        "--points-at=HEAD",
+        "--merged=HEAD",
         "--format=%(refname)",
         "refs/remotes",
     );
-    const pushes = branches
-        .flatMap((branch) =>
-            runGit(cwd, "log", "-g", "-1", "--date=unix", "--format=%gd %gs", branch),
-        )
-        .map((entry) => Number(PUSH_RECORD.exec(entry)?.[1] ?? 0) * SECOND_MS);
-    const latest = Math.max(0, ...pushes);
-    const isNew = latest >= Date.parse(delivery.time) && !(known && latest <= Date.parse(known));
-    return isNew ? new Date(latest) : undefined;
+    // Without a branch, git would look at the history of HEAD.
+    if (branches.length === 0) return [];
+    return runGit(
+        folder,
+        "log",
+        "-g",
+        `--grep-reflog=${PUSH_MESSAGE}`,
+        "--date=unix",
+        "--format=%gd",
+        ...branches,
+    ).map((record) => Number(RECORD_TIME.exec(record)?.[1] ?? 0) * SECOND_MS);
 }
 
 /**

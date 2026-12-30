@@ -232,6 +232,25 @@ describe("work within a stage", () => {
         expect(readWork()).toMatchObject([{ event: "push" }]);
     });
 
+    test("records a push that the same command has added a commit to", () => {
+        git("push", "-q", "-u", "origin", "feat/x");
+        commit();
+        finishCommand("git push && git commit --allow-empty -m 'A step'");
+        expect(readWork()).toMatchObject([{ event: "push" }]);
+    });
+
+    test.each([
+        ["an option of git", "git -C worktree push"],
+        ["a cd", "cd worktree && git push"],
+        ["a cd from the home folder", "cd ~/worktree && git push"],
+        ["a cd that is done already", "cd elsewhere/worktree && git push", "worktree"],
+        ["a cd in a subshell", "(cd elsewhere && bun test); git push", "worktree"],
+    ])("records a push from a folder named by %s", (_name, command, folder = "") => {
+        git("push", "-q", "-u", "origin", "feat/x");
+        finishCommand(command, "", { ...IMPLEMENTER, cwd: join(home, folder) });
+        expect(readWork()).toMatchObject([{ event: "push" }]);
+    });
+
     test("records a pull request of a repository that is named first", () => {
         finishCommand("gh -R owner/repo pr create --fill", PULL_REQUEST);
         expect(readWork()).toMatchObject([{ event: "pull-request", pr: PULL_REQUEST }]);

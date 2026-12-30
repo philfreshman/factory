@@ -183,13 +183,13 @@ function describeQueue(input, stages) {
  */
 function describeCommand(input) {
     if (!input.agent_type?.startsWith(PLUGIN_PREFIX)) return [];
-    const attempt = findAttempt(textOf(input.tool_input?.command));
+    const attempt = findAttempt(textOf(input.tool_input?.command), input.cwd);
     const issue = attempt && issueOfAgent(input, input.agent_id);
     if (!issue) return [];
     const lines = readLog(logPath(issue, input.session_id)).filter(
         (line) => line.issue === issue.number,
     );
-    const push = attempt.hasPush ? findPush(input.cwd, lines) : undefined;
+    const push = findPush(attempt.pushFolders, lines);
     const pr = attempt.hasPullRequest
         ? findNewPullRequest(outputOf(input), issue, lines)
         : undefined;
