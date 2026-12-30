@@ -1,9 +1,9 @@
 // Writes down what happens in a run of the factory: which stage starts for which issue, how it ends, what
-// its agent pushed meanwhile, and how the queue looks. Claude Code runs it by itself, so no agent has to remember to report. It adds
-// lines to `~/.claude/factory/runs/<owner>/<repo>/<session>.jsonl`, one file for each run, which the mod
-// `show-progress` reads. It never stops a run: whatever goes wrong here is ignored.
+// its agent pushed meanwhile, and how the queue looks. Claude Code runs it by itself, so no agent has to
+// remember to report. It adds lines to `~/.claude/factory/runs/<owner>/<repo>/<session>.jsonl`, one file
+// for each run, which the mod `show-progress` reads. It never stops a run: whatever goes wrong here is
+// ignored.
 
-import { execFileSync } from "node:child_process";
 import {
     appendFileSync,
     closeSync,
@@ -19,7 +19,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DELIVERY, readStages } from "./blueprint.mjs";
-import { fromProgram, splitCommands } from "./shell.mjs";
+import { findAttempt, findNewPullRequest, findPullRequest, findPush } from "./published-work.mjs";
 
 /** @typedef {import("./blueprint.mjs").Stage} Stage */
 /** @typedef {import("./progress.mjs").LogLine} LogLine */
@@ -69,13 +69,6 @@ const ISSUE_LINE_IN_JSON = new RegExp(String.raw`(?:"|\\n)Issue: (${ISSUE_URL})`
 const QUEUE_ENTRY = new RegExp(String.raw`^\d+\. \[#\d+ (.*)\]\((${ISSUE_URL})\)(?::\s*(.*))?$`);
 const RUN_STATE = /^State: *(running|ended)\b/m;
 const COMMAND_TOOL = "Bash";
-/** Most commands are neither, and need no closer look. */
-const MAY_PUBLISH = /\bpush\b|\bpr\b[^]*\bcreate\b/;
-const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c"]);
-/** How git writes down a push that arrived, with its time in seconds. */
-const PUSH_RECORD = /@\{(\d+)\} update by push/;
-const GIT_TIMEOUT_MS = 5000;
-const SECOND_MS = 1000;
 /** A prompt stands at the start of a transcript, which can grow to many megabytes. */
 const TRANSCRIPT_HEAD_BYTES = 1024 * 1024;
 
@@ -188,106 +181,36 @@ function describeQueue(input, stages) {
  * @param {HookInput} input
  * @returns {Entry[]}
  */
-export function describeCommand(input) {
-    const command = textOf(input.tool_input?.command);
-    if (!input.agent_type?.startsWith(PLUGIN_PREFIX) || !MAY_PUBLISH.test(command)) return [];
-    const { hasPush, hasPullRequest } = findPublishing(command);
-    if (!hasPush && !hasPullRequest) return [];
-    const issue = issueOfAgent(input, input.agent_id);
+function describeCommand(input) {
+    if (!input.agent_type?.startsWith(PLUGIN_PREFIX)) return [];
+    const attempt = findAttempt(textOf(input.tool_input?.command));
+    const issue = attempt && issueOfAgent(input, input.agent_id);
     if (!issue) return [];
     const lines = readLog(logPath(issue, input.session_id)).filter(
         (line) => line.issue === issue.number,
     );
+    const push = attempt.hasPush ? findPush(input.cwd, lines) : undefined;
+    const pr = attempt.hasPullRequest
+        ? findNewPullRequest(outputOf(input), issue, lines)
+        : undefined;
     // Without a stage, so that a panel from before these lines skips them.
-    const entry = { issue: issue.number, agent: input.agent_id };
-    const pushedAt = hasPush ? findPush(input.cwd, lines) : undefined;
-    const pr = hasPullRequest ? findNewPullRequest(input, issue, lines) : undefined;
-    return [
-        ...(pushedAt
-            ? [{ issue, line: { ...entry, event: /** @type {const} */ ("push"), pushedAt } }]
-            : []),
-        ...(pr
-            ? [{ issue, line: { ...entry, event: /** @type {const} */ ("pull-request"), pr } }]
-            : []),
-    ];
-}
-
-/** @param {string} command */
-function findPublishing(command) {
-    const programs = splitCommands(command).map(fromProgram);
-    return {
-        hasPush: programs.some(([program, ...args]) => {
-            const word = args.find(
-                (arg, index) =>
-                    !arg.startsWith("-") && !GIT_OPTIONS_WITH_VALUE.has(args[index - 1] ?? ""),
-            );
-            return program === "git" && word === "push";
-        }),
-        hasPullRequest: programs.some(
-            ([program, topic, action]) => program === "gh" && topic === "pr" && action === "create",
-        ),
-    };
-}
-
-/**
- * When the commit of the worktree was pushed, if this delivery did it and it isn't written down yet. Git
- * itself is asked, because `git push -q` prints nothing, and `git push | tail` is green when it failed.
- * @param {string | undefined} cwd
- * @param {LogLine[]} lines The ones of the issue.
- * @returns {string | undefined}
- */
-function findPush(cwd, lines) {
-    const delivery = lines.findLast(({ stage, event }) => stage === DELIVERY && event === "start");
-    if (!cwd || !delivery) return undefined;
-    const known = lines.findLast(({ event }) => event === "push")?.pushedAt;
-    const branches = runGit(
-        cwd,
-        "for-each-ref",
-        "--points-at=HEAD",
-        "--format=%(refname)",
-        "refs/remotes",
-    );
-    const pushes = branches
-        .split("\n")
-        .filter(Boolean)
-        .map((branch) => runGit(cwd, "log", "-g", "-1", "--date=unix", "--format=%gd %gs", branch))
-        .map((entry) => Number(PUSH_RECORD.exec(entry)?.[1] ?? 0) * SECOND_MS);
-    const latest = Math.max(0, ...pushes);
-    const isNew = latest >= Date.parse(delivery.time) && !(known && latest <= Date.parse(known));
-    return isNew ? formatTime(new Date(latest)) : undefined;
-}
-
-/**
- * @param {string} cwd
- * @param {string[]} args
- * @returns {string} Empty if git can't answer, such as in a folder without a repository.
- */
-function runGit(cwd, ...args) {
-    try {
-        return execFileSync("git", args, {
-            cwd,
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "ignore"],
-            timeout: GIT_TIMEOUT_MS,
-        });
-    } catch {
-        return "";
+    const work = { issue: issue.number, agent: input.agent_id };
+    /** @type {Entry[]} */
+    const entries = [];
+    if (push) {
+        entries.push({ issue, line: { ...work, event: "push", pushedAt: formatTime(push) } });
     }
+    if (pr) entries.push({ issue, line: { ...work, event: "pull-request", pr } });
+    return entries;
 }
 
 /**
- * `gh pr create` prints the address on a line of its own, and none if it failed. The command as a whole
- * can still be red, when it also looks at checks that aren't done.
+ * What a command printed, also one that ended red.
  * @param {HookInput} input
- * @param {Issue} issue
- * @param {LogLine[]} lines The ones of the issue.
- * @returns {string | undefined}
  */
-function findNewPullRequest({ tool_response: response, error }, issue, lines) {
+function outputOf({ tool_response: response, error }) {
     const { stdout } = /** @type {{ stdout?: unknown }} */ (response ?? {});
-    const output = `${textOf(stdout)}\n${textOf(error)}`.split(/\r?\n/);
-    const pr = output.find((line) => findPullRequest(line, issue) === line.trim() && line.trim());
-    return pr && !lines.some((line) => line.pr === pr.trim()) ? pr.trim() : undefined;
+    return `${textOf(stdout)}\n${textOf(error)}`;
 }
 
 /**
@@ -341,18 +264,6 @@ export function findReason(report, words) {
 function startingWord(text, words) {
     const plain = text.replace(/^[\W_]+/, "").toLowerCase();
     return words.find((word) => plain.startsWith(word) && !/^\w/.test(plain.slice(word.length)));
-}
-
-/**
- * @param {string} report
- * @param {Issue} issue
- * @returns {string | undefined}
- */
-function findPullRequest(report, { url, owner, repo }) {
-    const start = `${new URL(url).origin}/${owner}/${repo}/pull/`;
-    const [, rest] = report.split(start, 2);
-    const number = /^\d+/.exec(rest ?? "")?.[0];
-    return number && start + number;
 }
 
 /**
