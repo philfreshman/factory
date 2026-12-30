@@ -26,7 +26,7 @@ const NO_CHOICES: Choices = {
     stage: null,
     tab: "issue",
     filter: "all",
-    queuePage: 0,
+    queuePage: null,
     logPage: 0,
 };
 
@@ -34,7 +34,7 @@ const NO_CHOICES: Choices = {
 const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-4" });
 const hiddenRow = atom({ plugin: "factory", key: "hiddenRow" } as const, null);
 const choices = atom({ plugin: "factory", key: "choices" } as const, NO_CHOICES, {
-    shape: "choices-1",
+    shape: "choices-2",
 });
 
 interface Log {
@@ -120,7 +120,9 @@ export const register: Register = (on) => {
     });
 };
 
-function openPanel($: EngineInterface, placement?: "full") {
+async function openPanel($: EngineInterface, placement?: "full") {
+    // An old page may no longer have the current issue on it.
+    await update($, choices, (before) => ({ ...before, queuePage: null }));
     return $.ui.open({ id: PANEL, title: PANEL_TITLE, placement });
 }
 

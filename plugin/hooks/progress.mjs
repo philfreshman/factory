@@ -30,6 +30,7 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {string} [pushedAt] When the push arrived. The line can come later.
  * @property {boolean} [isEnded]
  * @property {QueuedIssue[]} [issues]
+ * @property {string} [notes] The path of the notes, for the hook to find them again.
  */
 
 /**
@@ -363,7 +364,9 @@ function endVisit(visited, time) {
 function finish(issue, result, time) {
     for (const visited of Object.values(issue.visits)) endVisit(visited, time);
     const status = result === DONE ? "finished" : "waiting";
-    Object.assign(issue, { status, result, since: time });
+    // The notes repeat a result later, and the order of the finished issues must not change by that.
+    const since = issue.result === result ? issue.since : time;
+    Object.assign(issue, { status, result, since });
 }
 
 /**
@@ -428,7 +431,7 @@ export function createView(run, stages, session) {
         outerRounds: run.outerRounds.map((round) => describeRoundOf(round, run, stages, end)),
         summary: summarize(run, session),
         outerStage: describeOuterStage(run, stages, session),
-        issues: run.issues.map((issue) => {
+        issues: sortIssues(run).map((issue) => {
             const { number, title, url, pr } = issue;
             const status = statusOf(issue, session);
             const steps = listSteps(issue, stages, session);
@@ -439,6 +442,16 @@ export function createView(run, stages, session) {
             return { number, title, url, pr, status, steps, rounds, task, activity, ...text };
         }),
     };
+}
+
+/**
+ * The finished issues in the order they were finished, and then the others in the order of the queue.
+ * @param {RunProgress} run
+ */
+function sortIssues({ issues }) {
+    const finished = issues.filter(({ status }) => status === "finished");
+    const others = issues.filter(({ status }) => status !== "finished");
+    return [...finished.toSorted((a, b) => a.since - b.since), ...others];
 }
 
 /**

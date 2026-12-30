@@ -63,6 +63,18 @@
                 ]
             }
         ],
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/record-progress.mjs\"",
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
         "SubagentStop": [
             {
                 "matcher": "^factory:",

@@ -114,8 +114,8 @@ export type Choices = {
     stage: string | null;
     tab: "issue" | "queue";
     filter: QueueFilter;
-    /** The pages of the two lists, counted from 0. */
-    queuePage: number;
+    /** The pages of the two lists, counted from 0. Without one, the queue shows the current issue. */
+    queuePage: number | null;
     logPage: number;
 };
 

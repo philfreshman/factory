@@ -51,7 +51,7 @@ export function drawHead(view: View, context: PanelContext) {
                         label={summary.request}
                         plain
                         onPress={() =>
-                            context.choose({ filter: "you", queuePage: 0, tab: "queue" })
+                            context.choose({ filter: "you", queuePage: null, tab: "queue" })
                         }
                     >
                         <Text color="warning" weight="semibold">

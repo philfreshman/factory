@@ -54,6 +54,11 @@ import { findAttempt, findNewPullRequest, findPullRequest, findPush } from "./pu
 
 /** The coordinator keeps the queue in this file. The skill `deliver` says how it is written. */
 const NOTES_FILE = "factory-run.md";
+/** The folder beside the transcripts where Claude Code keeps the memory of a project. */
+const MEMORY_FOLDER = "memory";
+/** The prompt of an orchestrator names this file, and the notes are beside it. */
+const WATCH_LIST_PATH = /(?:~|[A-Za-z]:)?[\\/][^\s`"'()<>]*factory-watch-list\.md/;
+const HOME_PREFIX = /^~(?=[\\/])/;
 /** The result of a delivery that only lacks the merge by a human. */
 const READY = "ready";
 const PLUGIN_PREFIX = "factory:";
@@ -81,8 +86,12 @@ export function describeEvent(input) {
     // Most events are commands, and they need no blueprint.
     if (input.tool_name === COMMAND_TOOL) return describeCommand(input);
     const blueprint = new URL("../factory.yaml", import.meta.url);
-    const entry = describeStep(input, readStages(readFileSync(blueprint, "utf8")));
-    return entry ? [entry] : [];
+    const stages = readStages(readFileSync(blueprint, "utf8"));
+    const entry = describeStep(input, stages);
+    const missed =
+        entry?.line.event === "queue" ? undefined : describeMissedQueue(input, stages, entry);
+    // The queue comes first, because the notes are older than the event.
+    return [missed, entry].filter((one) => one !== undefined);
 }
 
 /**
@@ -182,11 +191,102 @@ function describeEnd(input, report, stages) {
 function describeQueue(input, stages) {
     const file = textOf(input.tool_input?.file_path);
     if (basename(file) !== NOTES_FILE) return undefined;
-    const path = resolve(input.cwd ?? "", file);
+    return readQueue(resolve(input.cwd ?? "", file), stages);
+}
+
+/**
+ * @param {string} notes The path of the file.
+ * @param {Stage[]} stages
+ * @returns {Entry}
+ */
+function readQueue(notes, stages) {
     const results = stages.find(({ id }) => id === DELIVERY)?.results ?? [];
-    const { isEnded, issues } = readNotes(readFileSync(path, "utf8"), results);
+    const { isEnded, issues } = readNotes(readFileSync(notes, "utf8"), results);
     const issue = findIssue(`Issue: ${issues[0]?.url}`);
-    return { issue, line: { event: "queue", isEnded, issues } };
+    return { issue, line: { event: "queue", isEnded, issues, notes } };
+}
+
+/**
+ * Notes that are missing or can't be read must not keep the event itself out of the logbook.
+ * @param {string} notes The path of the file.
+ * @param {Stage[]} stages
+ * @returns {Entry | undefined}
+ */
+function tryReadQueue(notes, stages) {
+    try {
+        return readQueue(notes, stages);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * The queue as the notes have it now, if the logbook doesn't know it yet. The coordinator can also change
+ * them with a command, which no hook recognizes for certain, so every other step looks at them again.
+ * @param {HookInput} input
+ * @param {Stage[]} stages
+ * @param {Entry | undefined} entry What the event itself adds.
+ * @returns {Entry | undefined}
+ */
+function describeMissedQueue(input, stages, entry) {
+    const log = findLogOf(entry, input);
+    if (!log) return undefined;
+    const lines = readLog(log);
+    const last = lines.findLast(({ event }) => event === "queue");
+    const found = listNotes(input, last?.notes)
+        .flatMap((path) => tryReadQueue(path, stages) ?? [])
+        .find(
+            ({ issue, line }) =>
+                issue &&
+                logPath(issue, input.session_id) === log &&
+                isOfThisRun(line, lines, last, entry),
+        );
+    return found && !isSameQueue(found.line, last) ? found : undefined;
+}
+
+/**
+ * Where the notes can be, the most certain place first.
+ * @param {HookInput} input
+ * @param {string | undefined} known Where they were before.
+ */
+function listNotes({ tool_input: toolInput, transcript_path: transcript }, known) {
+    const watchList = WATCH_LIST_PATH.exec(textOf(toolInput?.prompt))?.[0];
+    const besideWatchList =
+        watchList && join(dirname(watchList.replace(HOME_PREFIX, homedir())), NOTES_FILE);
+    const inMemory = join(dirname(transcript), MEMORY_FOLDER, NOTES_FILE);
+    return [besideWatchList, known, inMemory].filter((path) => path !== undefined);
+}
+
+/**
+ * The notes of an earlier run stay in their place, and another session can write its own there. So they
+ * have to name an issue that this run is about, and can only end a run that this session has seen.
+ * @param {Entry["line"]} queue
+ * @param {LogLine[]} lines
+ * @param {LogLine | undefined} last The last queue among them.
+ * @param {Entry | undefined} entry
+ */
+function isOfThisRun({ isEnded, issues = [] }, lines, last, entry) {
+    if (isEnded && last?.isEnded !== false) return false;
+    // What came after the end of a run belongs to the next one.
+    const before = last?.isEnded ? lines.slice(lines.indexOf(last) + 1) : lines;
+    const known = new Set([
+        entry?.line.issue,
+        ...before.flatMap((line) => [line.issue, ...(line.issues ?? []).map(numberOf)]),
+    ]);
+    return issues.some((issue) => known.has(issue.number));
+}
+
+/** @param {QueuedIssue} issue */
+function numberOf({ number }) {
+    return number;
+}
+
+/**
+ * @param {Entry["line"]} queue
+ * @param {LogLine | undefined} last
+ */
+function isSameQueue({ isEnded, issues }, last) {
+    return JSON.stringify([isEnded, issues]) === JSON.stringify([last?.isEnded, last?.issues]);
 }
 
 /**
@@ -349,6 +449,14 @@ function logPath({ owner, repo }, session) {
 }
 
 /**
+ * @param {Entry | undefined} entry
+ * @param {HookInput} input
+ */
+function findLogOf(entry, { session_id: session }) {
+    return entry?.issue ? logPath(entry.issue, session) : findLog(session);
+}
+
+/**
  * The file that this session wrote to last, for an event that names no issue.
  * @param {string} session
  * @returns {string | undefined}
@@ -398,7 +506,7 @@ function record(input) {
  * @param {HookInput} input
  */
 function write(entry, input) {
-    const path = entry.issue ? logPath(entry.issue, input.session_id) : findLog(input.session_id);
+    const path = findLogOf(entry, input);
     if (!path) return;
     mkdirSync(dirname(path), { recursive: true });
     const line = { time: formatTime(new Date()), ...entry.line };
