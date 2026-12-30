@@ -41,7 +41,7 @@ test("knows the words of each verdict and result", () => {
     const results = stages.filter((stage) => stage.results.length > 0);
     expect(Object.fromEntries(results.map((stage) => [stage.id, stage.results]))).toEqual({
         clarify: ["implement", "plan", "blocked"],
-        delivery: ["merged", "partly merged", "ready", "waiting"],
+        delivery: ["merged", "next slice", "partly merged", "ready", "waiting"],
         triage: ["implement", "plan", "blocked"],
         implement: ["pushed", "blocked"],
         review: ["approved", "changes"],

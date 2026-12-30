@@ -24,6 +24,7 @@ import { findAttempt, findNewPullRequest, findPullRequest, findPush } from "./pu
 /** @typedef {import("./blueprint.mjs").Stage} Stage */
 /** @typedef {import("./progress.mjs").LogLine} LogLine */
 /** @typedef {import("./progress.mjs").QueuedIssue} QueuedIssue */
+/** @typedef {import("./progress.mjs").Slice} Slice */
 
 /**
  * An issue, or the pull request that takes its place.
@@ -61,6 +62,15 @@ const WATCH_LIST_PATH = /(?:~|[A-Za-z]:)?[\\/][^\s`"'()<>]*factory-watch-list\.m
 const HOME_PREFIX = /^~(?=[\\/])/;
 /** The result of a delivery that only lacks the merge by a human. */
 const READY = "ready";
+/** The stage that cuts a big issue into slices. */
+const PLAN = "plan";
+/** One slice in the report of the planner, such as `1. next: Store the notes`. */
+const SLICE_ENTRY = /^\d+\. [*`]*(merged|next|later)[*`]*:[*`]* +(.+)$/gm;
+/** Only a plan has steps. A planner can also end with a short message after it. */
+const STEPS_LABEL = /^[^\w\n]*steps\b[^\w\n]*(?::|$)/im;
+/** What the orchestrator says is left of the issue, up to the first word, such as `- **Left:** nothing`. */
+const LEFT_ENTRY = /^[^\w\n]*left[^\w\n]*:\W*(\w+)/im;
+const NOTHING_LEFT = /^(?:nothing|none)$/i;
 const PLUGIN_PREFIX = "factory:";
 const ORCHESTRATOR = "orchestrator";
 
@@ -174,12 +184,24 @@ function describeEnd(input, report, stages) {
     if (!stage) return undefined;
     const result = findResult(report, stage.results);
     // The human reads the reason in the panel, once the issue is left to them.
-    const reason =
-        stage.id === DELIVERY && result === READY ? findReason(report, stage.reasons) : undefined;
+    const isReady = stage.id === DELIVERY && result === READY;
+    const reason = isReady ? findReason(report, stage.reasons) : undefined;
+    const isMoreLeft = isReady ? findIsMoreLeft(report) : undefined;
     const pr = STAGES_WITH_PULL_REQUEST.has(stage.id) ? findPullRequest(report, issue) : undefined;
+    const slices = stage.id === PLAN ? findSlices(report) : undefined;
     return {
         issue,
-        line: { issue: issue.number, stage: stage.id, event: "end", result, reason, agent, pr },
+        line: {
+            issue: issue.number,
+            stage: stage.id,
+            event: "end",
+            result,
+            reason,
+            isMoreLeft,
+            agent,
+            pr,
+            slices,
+        },
     };
 }
 
@@ -367,6 +389,30 @@ export function findReason(report, words) {
         if (word) return word;
     }
     return undefined;
+}
+
+/**
+ * The slices that a plan cuts its issue into.
+ * @param {string} report
+ * @returns {Slice[] | undefined} Empty if the issue is one pull request, and undefined without a plan.
+ */
+export function findSlices(report) {
+    const slices = [...report.matchAll(SLICE_ENTRY)].map(([, state, title = ""]) => ({
+        title: title.trim(),
+        isMerged: state === "merged",
+    }));
+    if (slices.length > 1) return slices;
+    return STEPS_LABEL.test(report) ? [] : undefined;
+}
+
+/**
+ * Whether more of the issue follows after the pull request of this delivery.
+ * @param {string} report
+ * @returns {boolean | undefined} Undefined if the report doesn't say it.
+ */
+export function findIsMoreLeft(report) {
+    const word = LEFT_ENTRY.exec(report)?.[1];
+    return word === undefined ? undefined : !NOTHING_LEFT.test(word);
 }
 
 /**

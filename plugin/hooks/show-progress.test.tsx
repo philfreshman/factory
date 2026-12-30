@@ -227,6 +227,29 @@ for (const surface of ["desktop", "terminal"] as const) {
     });
 }
 
+for (const surface of ["desktop", "terminal"] as const) {
+    test(`an issue in slices lists them with the pull request of each (${surface})`, async ($, on) => {
+        const slices = ["Store", "Show"].map((title) => ({ title, isMerged: false }));
+        const pr = "https://github.com/owner/repo/pull/70";
+        const { clock } = mockSession(
+            on,
+            START_LINES +
+                line(0, { event: "start", issue: 64, stage: "plan" }) +
+                line(0, { event: "end", issue: 64, stage: "plan", slices }) +
+                line(1, { event: "end", issue: 64, stage: "delivery", result: "next slice", pr }) +
+                line(1, { event: "start", issue: 64, stage: "delivery" }) +
+                line(1, { event: "start", issue: 64, stage: "implement" }),
+        );
+        await $.session.start(DESKTOP);
+        await clock.advance(POLL);
+        const panel = await $.ui.mount({ ...WIDE_PANEL, surface });
+        for (const text of ["Slices", "1 of 2 merged", "1. Store", "2. Show"]) {
+            expect((await panel.find({ type: "Text", text }))?.text).toBe(text);
+        }
+        await panel.unmount();
+    });
+}
+
 test("a chosen stage is the only one in the history", async ($, on) => {
     const end = line(9, { event: "end", issue: 64, stage: "delivery", result: "merged" });
     const { clock } = mockSession(on, START_LINES + IMPLEMENT_LINE + end);

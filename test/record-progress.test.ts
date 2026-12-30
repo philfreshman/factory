@@ -123,6 +123,39 @@ describe("a stage", () => {
         });
     });
 
+    test("records the slices of a plan, but not the steps or a plan with only one", () => {
+        writePrompt("a2", ISSUE_LINE);
+        callTool("Agent", { subagent_type: "factory:planner", prompt: ISSUE_LINE }, ORCHESTRATOR);
+        const steps = "**Steps:**\n\n1. Add the table\n2. Read it";
+        stop(
+            "a2",
+            "planner",
+            `**Slices:**\n\n1. merged: Store the notes\n   - Pull request: #12\n2. \`next\`: Show them: a list\n3. **later:** Search\n\n${steps}`,
+        );
+        expect(readLog().at(-1)).toMatchObject({
+            stage: "plan",
+            slices: [
+                { title: "Store the notes", isMerged: true },
+                { title: "Show them: a list", isMerged: false },
+                { title: "Search", isMerged: false },
+            ],
+        });
+        stop("a2", "planner", steps);
+        expect(readLog().at(-1)).toMatchObject({ slices: [] });
+        stop("a2", "planner", "The plan is handed back, with two steps.");
+        expect(readLog().at(-1)).not.toHaveProperty("slices");
+    });
+
+    test("records whether more of the issue is left after a merge by a human", () => {
+        writePrompt("a1", ISSUE_LINE);
+        callTool("Agent", { subagent_type: "factory:orchestrator", prompt: ISSUE_LINE });
+        const report = "- **Result:** `ready`\n- **Reason:** `deploys`\n- **Left:**";
+        stop("a1", "orchestrator", `${report}\n  - Search the notes\n- **Changed:** a list`);
+        expect(readLog().at(-1)).toMatchObject({ result: "ready", isMoreLeft: true });
+        stop("a1", "orchestrator", `${report} "nothing"\n- **Changed:** a list`);
+        expect(readLog().at(-1)).toMatchObject({ result: "ready", isMoreLeft: false });
+    });
+
     test("records why a human merges", () => {
         writePrompt("a1", ISSUE_LINE);
         callTool("Agent", { subagent_type: "factory:orchestrator", prompt: ISSUE_LINE });

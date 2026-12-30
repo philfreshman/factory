@@ -39,6 +39,15 @@ export type RoundView = {
     result?: string;
 };
 
+/** One of the small pull requests that a big issue is cut into. */
+export type SliceView = {
+    title: string;
+    /** `current` is the one that is being built, or comes next. */
+    state: "merged" | "current" | "later";
+    /** Also there while the merge is left to the human. Missing if another session merged it. */
+    pr?: string;
+};
+
 /** What the human has to do for an issue. */
 export type Task = {
     text: string;
@@ -68,6 +77,8 @@ export type IssueView = {
     /** The rounds of these stages, in the order they started. */
     rounds: RoundView[];
     task?: Task;
+    /** Empty if the issue is one pull request, or the plan is not written yet. */
+    slices: SliceView[];
 };
 
 export type Summary = {

@@ -10,9 +10,11 @@ import { DELIVERY } from "./blueprint.mjs";
 /** @typedef {import("../types/index.d.ts").Summary} Summary */
 /** @typedef {import("../types/index.d.ts").IssueView} IssueView */
 /** @typedef {import("../types/index.d.ts").RoundView} RoundView */
+/** @typedef {import("../types/index.d.ts").SliceView} SliceView */
 /** @typedef {import("../types/index.d.ts").Task} Task */
 /** @typedef {import("../types/index.d.ts").View} View */
 /** @typedef {{ number: number, title: string, url: string, result?: string }} QueuedIssue */
+/** @typedef {{ title: string, isMerged: boolean, pr?: string }} Slice One of the small pull requests that a big issue is cut into. */
 
 /**
  * One line of the logbook. A `queue` line holds the notes of the coordinator. A `start` with an `agent`
@@ -28,6 +30,8 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {string} [agent]
  * @property {string} [pr]
  * @property {string} [pushedAt] When the push arrived. The line can come later.
+ * @property {Slice[]} [slices] What the plan cuts the issue into. Empty if it is one pull request.
+ * @property {boolean} [isMoreLeft] Whether more of the issue follows once the human has merged this.
  * @property {boolean} [isEnded]
  * @property {QueuedIssue[]} [issues]
  * @property {string} [notes] The path of the notes, for the hook to find them again.
@@ -62,7 +66,11 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {number} since When that stage started or ended, in milliseconds.
  * @property {Record<string, Visit>} visits By the id of the stage.
  * @property {boolean} hasCurrentPullRequest Whether `pr` is from this delivery. Land may have merged it already.
+ * @property {boolean} isSliceOpen Whether this delivery has not merged its slice yet.
+ * @property {boolean} [isMoreLeft] Whether more follows after a merge that is left to the human.
  * @property {number} [pushedAt] The last push in this round of its stage, in milliseconds.
+ * @property {Slice[]} slices In the order they are built. Empty if the issue is one pull request.
+ * @property {Slice[]} slicesBefore The slices before this delivery merged one, to take that back.
  * @property {Round[]} history What it went through, except for the delivery as a whole.
  */
 
@@ -89,9 +97,15 @@ import { DELIVERY } from "./blueprint.mjs";
 
 /** The only result that leaves nothing for the human to do. */
 const DONE = "merged";
+/** One slice of a big issue is merged, and the next one starts without the human. */
+const NEXT_SLICE = "next slice";
+/** The pull request only lacks the merge by a human. */
+const READY = "ready";
+/** The results after which the pull request of this delivery is merged. */
+const MERGED_RESULTS = new Set([DONE, NEXT_SLICE, "partly merged"]);
 /** What the human has to do, by the result of the delivery. */
 const TASKS = new Map([
-    ["ready", "Merge left to you"],
+    [READY, "Merge left to you"],
     ["partly merged", "Partly merged, the rest waits for your answer"],
     ["waiting", "Waits for your answer"],
 ]);
@@ -168,6 +182,8 @@ export function followRun(lines, stages, repositoryUrl) {
             if (line.stage === DELIVERY) followDelivery(run, issue, line, time, innerStages);
             else followStage(issue, line, line.stage, time, innerStages);
             if (line.pr) Object.assign(issue, { pr: line.pr, hasCurrentPullRequest: true });
+            if (line.slices) planSlices(issue, line.slices);
+            if (line.stage === DELIVERY && line.event === "end") mergeSlices(issue, line.result);
         }
     }
     return run;
@@ -189,7 +205,10 @@ function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
         const issue = run.issues.find((other) => other.number === number) ?? newIssue(number, url);
         Object.assign(issue, { title, url });
         // The notes lag behind what the hooks saw, so only a result that is new in them counts.
-        if (result && result !== noted.get(number)) finish(issue, result, time);
+        if (result && result !== noted.get(number)) {
+            if (issue.status !== "running" && result !== issue.result) correctSlices(issue, result);
+            finish(issue, result, time);
+        }
         noted.set(number, result);
         return issue;
     });
@@ -207,11 +226,12 @@ function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
  * @param {number} time
  * @param {Set<string>} innerStages
  */
-function followDelivery(run, issue, { event, result, reason, agent }, time, innerStages) {
+function followDelivery(run, issue, line, time, innerStages) {
+    const { event, result, reason, isMoreLeft, agent } = line;
     if (event === "end") {
         // An orchestrator that waits for checks also ends, but has no result yet.
         if (result) finish(issue, result, time);
-        if (result) issue.reason = reason;
+        if (result) Object.assign(issue, { reason, isMoreLeft });
         return;
     }
     // One issue at a time, so an earlier one that has no result yet has none to come.
@@ -226,6 +246,8 @@ function followDelivery(run, issue, { event, result, reason, agent }, time, inne
     if (!agent) {
         const history = issue.history.filter(({ stage }) => !innerStages.has(stage));
         Object.assign(issue, { visits: {}, history, stage: undefined, since: time });
+        // An orchestrator that is continued may have merged its slice already.
+        issue.isSliceOpen = true;
     }
     Object.assign(issue, { status: "running", result: undefined });
     visit(issue, DELIVERY, time);
@@ -310,10 +332,59 @@ function endVisit(visited, time) {
  */
 function finish(issue, result, time) {
     for (const visited of Object.values(issue.visits)) endVisit(visited, time);
-    const status = result === DONE ? "finished" : "waiting";
+    const status = statusAfter(result);
     // The notes repeat a result later, and the order of the finished issues must not change by that.
     const since = issue.result === result ? issue.since : time;
     Object.assign(issue, { status, result, since });
+}
+
+/**
+ * A later plan has the slices in the same order, but not the pull requests that merged them.
+ * @param {IssueProgress} issue
+ * @param {Slice[]} planned
+ */
+function planSlices(issue, planned) {
+    issue.slices = planned.map((slice, index) => ({
+        ...slice,
+        pr: slice.isMerged ? issue.slices[index]?.pr : undefined,
+    }));
+}
+
+/**
+ * One delivery merges one slice, and `merged` means that nothing of the issue is left.
+ * @param {IssueProgress} issue
+ * @param {string | undefined} result
+ */
+function mergeSlices(issue, result) {
+    // An orchestrator can report twice about the same end.
+    if (!result || !issue.isSliceOpen) return;
+    const current = issue.slices.find(({ isMerged }) => !isMerged);
+    // Only the next plan tells that the human has merged it, and that plan has no link.
+    if (result === READY && current) current.pr = issue.pr;
+    if (!MERGED_RESULTS.has(result)) return;
+    issue.isSliceOpen = false;
+    issue.slicesBefore = issue.slices.map((slice) => ({ ...slice }));
+    if (current) Object.assign(current, { isMerged: true, pr: issue.pr });
+    if (result === DONE) for (const slice of issue.slices) slice.isMerged = true;
+}
+
+/**
+ * The coordinator compares a result with GitHub, and the notes have the right one.
+ * @param {IssueProgress} issue
+ * @param {string} result
+ */
+function correctSlices(issue, result) {
+    if (!issue.isSliceOpen) Object.assign(issue, { slices: issue.slicesBefore, isSliceOpen: true });
+    mergeSlices(issue, result);
+}
+
+/**
+ * @param {string} result
+ * @returns {IssueStatus}
+ */
+function statusAfter(result) {
+    if (result === DONE) return "finished";
+    return result === NEXT_SLICE ? "queued" : "waiting";
 }
 
 /**
@@ -344,6 +415,9 @@ function newIssue(number, url) {
         since: 0,
         visits: {},
         hasCurrentPullRequest: false,
+        isSliceOpen: false,
+        slices: [],
+        slicesBefore: [],
         history: [],
     };
 }
@@ -382,7 +456,20 @@ export function createView(run, stages, session) {
             const text = describeIssue(issue, stages, session);
             const task = describeTask(issue);
             const activity = describeActivity(issue, run, session);
-            return { number, title, url, pr, status, steps, rounds, task, activity, ...text };
+            const slices = listSlices(issue);
+            return {
+                number,
+                title,
+                url,
+                pr,
+                status,
+                steps,
+                rounds,
+                task,
+                activity,
+                slices,
+                ...text,
+            };
         }),
     };
 }
@@ -395,6 +482,27 @@ function sortIssues({ issues }) {
     const finished = issues.filter(({ status }) => status === "finished");
     const others = issues.filter(({ status }) => status !== "finished");
     return [...finished.toSorted((a, b) => a.since - b.since), ...others];
+}
+
+/**
+ * @param {IssueProgress} issue
+ * @returns {SliceView[]}
+ */
+function listSlices({ slices }) {
+    const current = slices.findIndex(({ isMerged }) => !isMerged);
+    return slices.map(({ title, isMerged, pr }, index) => {
+        const ahead = index === current ? "current" : "later";
+        return { title, pr, state: isMerged ? "merged" : ahead };
+    });
+}
+
+/**
+ * Such as `Slice 2 of 4`. Missing if the issue is one pull request, or nothing of it is left.
+ * @param {IssueProgress} issue
+ */
+function describeSlice({ slices }) {
+    const current = slices.findIndex(({ isMerged }) => !isMerged);
+    return current === -1 ? undefined : `Slice ${current + 1} of ${slices.length}`;
 }
 
 /**
@@ -478,18 +586,21 @@ function formatClock(time, utcOffset) {
  * @param {IssueProgress} issue
  * @returns {Task | undefined}
  */
-function describeTask({ status, result, reason, url, pr }) {
+function describeTask({ status, result, reason, isMoreLeft = false, url, pr, slices }) {
     if (status === "stopped") {
         const text = "The run went on without a result for this issue.";
         return { text, action: "Look at the issue ↗", url, isToContinue: true };
     }
     if (status !== "waiting") return undefined;
-    if (result === "ready") {
+    if (result === READY) {
+        const text =
+            MERGE_REASONS.get(reason ?? "") ?? "Only the merge is missing. It's left to you.";
+        const hasMoreSlices = isMoreLeft || slices.filter(({ isMerged }) => !isMerged).length > 1;
         return {
-            text: MERGE_REASONS.get(reason ?? "") ?? "Only the merge is missing. It's left to you.",
+            text: hasMoreSlices ? `${text} The next slice can start after that.` : text,
             action: reason === NEEDS_APPROVAL ? "Approve on GitHub ↗" : "Merge on GitHub ↗",
             url: pr ?? url,
-            isToContinue: false,
+            isToContinue: hasMoreSlices,
         };
     }
     const text = "What it needs from you is in a comment on the issue. Answer there, then go on.";
@@ -584,7 +695,7 @@ function describeTimeSpent({ spent, since, isRunning }, now) {
 }
 
 /**
- * Where an issue is, such as `Review, round 2 of 3, 14 min`.
+ * Where an issue is, such as `Review, slice 2 of 4, round 2 of 3, 14 min`.
  * @param {IssueProgress} issue
  * @param {Stage[]} stages
  * @param {number} now
@@ -595,10 +706,15 @@ export function describeStage(issue, stages, now) {
     const visited = stage && issue.visits[stage.id];
     const time = formatDuration(now - issue.since);
     if (!stage || !visited) return `Start, ${time}`;
-    const round =
-        visited.rounds > 1 ? `, ${describeRound(visited.rounds, stage).toLowerCase()}` : "";
-    if (visited.isRunning) return `${stage.name}${round}, ${time}`;
-    return `${stage.name}${round} finished${visited.result ? `: ${visited.result}` : ""}, ${time} ago`;
+    const round = visited.rounds > 1 && describeRound(visited.rounds, stage);
+    const name = [
+        stage.name,
+        ...[describeSlice(issue), round].map((text) => text && text.toLowerCase()),
+    ]
+        .filter(Boolean)
+        .join(", ");
+    if (visited.isRunning) return `${name}, ${time}`;
+    return `${name} finished${visited.result ? `: ${visited.result}` : ""}, ${time} ago`;
 }
 
 /**
@@ -677,16 +793,30 @@ function describeIssue(issue, stages, session) {
     const name = nameOf(issue.stage, stages);
     switch (issue.status) {
         case "queued":
-            return { headline: "Queued", detail: describeClarified(issue, stages) };
+            return { headline: "Queued", detail: describeQueued(issue, stages) };
         case "finished":
             return { headline: "Merged", time };
         case "waiting":
-            return { headline: TASKS.get(issue.result ?? "") ?? "Waits for you", time };
+            return {
+                headline: TASKS.get(issue.result ?? "") ?? "Waits for you",
+                detail: describeSlice(issue),
+                time,
+            };
         case "stopped":
-            return { headline: `Stopped at ${name}` };
+            return { headline: `Stopped at ${name}`, detail: describeSlice(issue) };
         default:
             return { headline: name, ...describeCurrentStage(issue, stages, session) };
     }
+}
+
+/**
+ * @param {IssueProgress} issue
+ * @param {Stage[]} stages
+ */
+function describeQueued(issue, stages) {
+    if (issue.result !== NEXT_SLICE) return describeClarified(issue, stages);
+    const slice = describeSlice(issue);
+    return slice ? `${slice} is next` : "One slice merged, the next one follows";
 }
 
 /**
@@ -712,7 +842,9 @@ function describeCurrentStage(issue, stages, { now, isAlive }) {
     const time = formatDuration(now - issue.since);
     const hasEnded = visited && !visited.isRunning;
     const end = hasEnded && `${visited.result ?? "finished"} ${time} ago`;
-    const detail = [round, end, !isAlive && "Paused"].filter(Boolean).join(" · ") || undefined;
+    const detail =
+        [describeSlice(issue), round, end, !isAlive && "Paused"].filter(Boolean).join(" · ") ||
+        undefined;
     return { detail, time: isAlive && !hasEnded ? time : undefined };
 }
 

@@ -21,18 +21,18 @@ stages:
     inputs:
       - One issue with its comments and linked issues. Each issue gets a triage of its own.
     outputs:
-      - "A verdict for each issue: `implement`, `plan` or `blocked`, with the issues it depends on and the open questions."
+      - "A verdict for each issue: `implement`, `plan` or `blocked`, with the issues it depends on, its size with the proposed slices, and the open questions."
 
   - id: delivery
     name: Delivery
     kind: group
     worker: orchestrator
-    summary: Takes one issue from the queue to a merged pull request. Each issue gets an orchestrator of its own, who runs one stage at a time.
+    summary: Takes one issue from the queue to a merged pull request. A big issue comes here once for each of its slices, which are small pull requests merged one after another. Each time gets an orchestrator of its own, who runs one stage at a time.
     inputs:
       - The number or URL of one issue or pull request.
       - The path of the watch list.
     outputs:
-      - "A result: `merged`, `partly merged`, `ready` if only the merge by a human is missing, or `waiting`, with the pull request, the questions for the human, and the refinement issues it opened."
+      - "A result: `merged`, `next slice` if more of the issue can start right away, `partly merged` if the rest waits for the human, `ready` if only the merge by a human is missing, or `waiting`, with the pull request, the slices that are left, the questions for the human, and the refinement issues it opened."
       - "A reason if only the merge by a human is missing: `deploys` if a merge deploys or releases, `project rule` if the project keeps merging for a human, or `needs approval` if GitHub wants one from a person."
     stages:
       - id: delivery-start
@@ -49,18 +49,19 @@ stages:
         inputs:
           - The issue with its comments and linked issues.
         outputs:
-          - "A verdict: `implement`, `plan` or `blocked`, with the reason, the files involved and the open questions."
+          - "A verdict: `implement`, `plan` or `blocked`, with the reason, the files involved, the size with the proposed slices, and the open questions."
 
       - id: plan
         name: Plan
         kind: work
         worker: planner
         color: orange
-        summary: Writes a short plan with acceptance criteria and answers what the issue left open.
+        summary: Cuts a big issue into slices, writes a short plan with acceptance criteria for the next one, and answers what the issue left open.
         inputs:
-          - The issue and the report of triage.
+          - The issue with its comments, and the report of triage.
         outputs:
-          - Steps that can be committed one by one, acceptance criteria, and questions for the human, each with the steps that wait for its answer. The orchestrator keeps them in a comment on the issue.
+          - The slices, if the issue is too big for one pull request, each with its goal, its criteria and its state.
+          - Steps for the next slice that can be committed one by one, acceptance criteria, and questions for the human, each with the steps that wait for its answer. The orchestrator keeps them in a comment on the issue.
 
       - id: implement
         name: Implement
@@ -75,6 +76,7 @@ stages:
           - The findings of the review, if it asked for changes, or what kept Land from merging.
         outputs:
           - "A result: `pushed` with the branch, the draft pull request and an answer to each finding, or `blocked` with the reason."
+          - What is left for a later slice, with its criteria.
 
       - id: review
         name: Review
@@ -84,6 +86,7 @@ stages:
         summary: Holds the change against the issue and the project's standards, without having seen how it was made.
         inputs:
           - The issue, the name of the branch, and the open questions, whose parts are left out on purpose.
+          - What is left for a later slice, with its criteria, if there is something.
           - From the second round on, the findings of the round before, each with the implementer's answer. Nothing else from the implementer's own account.
         outputs:
           - "A verdict: `approved` or `changes`, with the commit that was reviewed, and findings that each name a file, a line and a failure."
@@ -177,7 +180,7 @@ transitions:
 
   - from: delivery
     to: delivery
-    when: Fewer than five issues were implemented since the last batch refine, and the queue holds one that may start. Once the maximum is reached, only refinement issues may.
+    when: The result is `next slice`, and the same issue goes on. Or fewer than five issues were implemented since the last batch refine, and the queue holds one that may start. Once the maximum is reached, only refinement issues may, and issues that were already counted.
 
   - from: delivery
     to: batch-recap
@@ -193,7 +196,7 @@ transitions:
 
   - from: batch-refine
     to: delivery
-    when: The queue holds an issue that may start. Refinement issues come first, and once the maximum is reached, only they may.
+    when: The queue holds an issue that may start. Refinement issues come first, and once the maximum is reached, only they may, and issues that were already counted.
 
   - from: batch-refine
     to: end
@@ -213,7 +216,7 @@ transitions:
 
   - from: triage
     to: plan
-    when: The verdict is `plan`, because the work is large, touches security, or leaves a question open, and no plan of an earlier run still holds.
+    when: The verdict is `plan`, because the work is too big for one pull request, touches security, or leaves a question open, and no plan of an earlier run still holds. The orchestrator's instructions say when one does.
 
   - from: triage
     to: implement

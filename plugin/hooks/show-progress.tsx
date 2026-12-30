@@ -28,7 +28,7 @@ const NO_CHOICES: Choices = {
 };
 
 // Change a tag when the shape of its value changes, because an old one outlives a reload.
-const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-5" });
+const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-6" });
 const hiddenRow = atom({ plugin: "factory", key: "hiddenRow" } as const, null);
 const choices = atom({ plugin: "factory", key: "choices" } as const, NO_CHOICES, {
     shape: "choices-3",
