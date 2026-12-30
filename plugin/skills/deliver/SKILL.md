@@ -33,25 +33,25 @@ You are the **coordinator**. You run the outer stages of `${CLAUDE_PLUGIN_ROOT}/
    - an issue whose text can be read in two ways, or that contradicts another one in the queue
    - an issue with `factory:working`, if you can't tell whether that run is still going on
    - an issue whose author's words don't count by `.claude/rules/factory/trust.md`: show what it asks for, and ask whether to do it
-4. Show the human the queue in its order, one line for each issue. Ask the questions one at a time. If there are none, go on without waiting.
+4. Show the human the queue in its order, one line for each issue. Under an issue that is too big for one pull request, list the slices that triage proposes. That is no question: the planner settles them before the work starts, and writes them on the issue. Ask the questions one at a time. If there are none, go on without waiting.
 5. Write each answer as a comment on its issue, starting with "Answer from the chat:", because the orchestrator reads the issue and not this chat. What the human wants to leave open goes on the issue as a question with `factory:needs-discussion`. If nothing of the issue is left to do, take it out of the queue.
 
 From here on, wait for the human only where the blueprint has a `gate`.
 
 ## 3. Work through the queue
 
-One issue at a time, because each one starts from the base branch with the ones before it merged.
+One issue at a time, because each one starts from the base branch with the ones before it merged. The same goes for the slices of a big issue.
 
 1. **Start an orchestrator:** a new subagent `factory:orchestrator` for each issue. The first line of its prompt is `Issue: <url>`, as in Clarify. Give it also the path of the watch list, which only you can see. `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` says where it is.
 2. **Check its report** against the `outputs` of Delivery, and the result against GitHub: `gh pr view <number> --json state,mergedAt`. An orchestrator that waits for checks in the background can look finished: a notice that it has not reported yet, or that it still has work of its own, means that you wait for the next one. Never let two work on one issue. If it has ended for certain without a report, start a new one for the same issue, once. If that one stops too, set `factory:needs-human` with a comment that says how far it got.
 3. **Tell the human** the result in one line. If something waits for them, also send a notification if you have a tool for it, such as PushNotification. Don't wait for the answer.
-4. **Update the notes.** `merged`, `partly merged` and `ready` count as implemented. Put the refinement issues that the orchestrator opened aside until the next batch refine, except those that wait for the human.
+4. **Update the notes.** `merged`, `partly merged` and `ready` count as implemented. `next slice` doesn't count yet: the issue keeps its place, and a new orchestrator takes its next slice right away. If GitHub shows no newly merged pull request for it, treat the result as `waiting` instead, so that the loop can't go round without progress. Write down the slices that are left, also with `ready`. Put the refinement issues that the orchestrator opened aside until the next batch refine, except those that wait for the human.
 5. **Take the transition** whose `when` fits. Once the maximum is reached, only refinement issues may still start.
 
 Before you take the way to the end:
 
 - Put the refinement issues that you set aside into the queue.
-- Look once more at the issues that wait for an answer. If there is an answer that counts since then, put the issue back, unless the maximum is reached.
+- Look once more at the issues that wait for the human. If there is an answer that counts since then, or the human has merged a slice and others are left, put the issue back, unless the maximum is reached.
 
 If the same fault stopped three issues in a row, such as a login that has expired or a base branch that is red, end the run and say so: the next ones would meet it too. Waiting for a human to merge or to answer is no fault.
 
@@ -64,4 +64,4 @@ If the same fault stopped three issues in a row, such as a login that has expire
 ## 5. End
 
 1. Set `State: ended` in the notes.
-2. Tell the human: what is merged and what waits for them to merge it, with links, what they need to check by hand, and every question that is still open, with the link to its issue. `/factory:deliver <number>` goes on with an issue once it is answered.
+2. Tell the human: what is merged and what waits for them to merge it, with links, what they need to check by hand, and every question that is still open, with the link to its issue. `/factory:deliver <number>` goes on with an issue once it is answered, or once its slice is merged and others are left.

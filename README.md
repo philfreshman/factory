@@ -70,6 +70,8 @@ Then give it an issue in a new session, or several, a range, links or a mileston
 
 Before the first issue starts, it looks at all of them and asks you what is unclear. After that it doesn't wait for you: a new question goes on the issue with the label `factory:needs-discussion`, the clear part is implemented, and the loop goes on. Only answers from people with write access to the repository count. Answer on the issue, and run `/factory:deliver` with its number again.
 
+**It cuts big issues into slices.** Triage estimates the size of every issue before the first one starts, and you see which ones are too big for one pull request. The planner then cuts such an issue into small pull requests, and writes the list in a comment on it. They are implemented, reviewed and merged one after another, each with a fresh context. The issue is closed with the last one, and counts once towards `--max`. If a merge is left to you, the slices after it wait: merge it, and run `/factory:deliver` with the issue's number again.
+
 One session can do a long queue. It only keeps the queue, and each issue gets an orchestrator with a context of its own. The state is also in `factory-run.md`, beside the watch list in the memory that Claude Code keeps for the project, so `/factory:deliver` without a number goes on after an interruption.
 
 **See how it stands.** While a run goes on, the desktop app of Claude Code shows a row above the message box, such as `Factory: #64 Implement, 14 min · 2 queued`. "Show stages" opens a dashboard, and `/factory-progress` does so at any time, also while Claude works. Both update by themselves, and ask nothing of Claude. The dashboard has:
