@@ -52,6 +52,30 @@ The factory merges its pull requests itself, once the review has approved them a
 
 The project's `CLAUDE.md` has to say which branch is the base branch, and which commands check a change. Find the base branch as `.claude/rules/factory/git.md` describes it, and the commands in the CI workflows and the scripts. Add what is missing in a few lines, and create the file if there is none. If it says something else than you found, ask the human which is right.
 
+### Projects that build with Cargo
+
+Skip this part if there is no `Cargo.toml`. Every worker starts in a new worktree and would compile all dependencies again. So offer the human to add these lines to the project's `CLAUDE.md`, and put in the commands of the project where it builds in another folder than `target` in the root:
+
+````markdown
+Before the first build in a new worktree, run this in its root. It copies what the main checkout has already compiled, or does nothing if there is nothing to copy:
+
+```sh
+main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+if [ -d "$main/target" ] && [ ! -e target ]; then
+  cp -cRp "$main/target" target 2>/dev/null || cp -a --reflink=always "$main/target" target || rm -rf target
+  git ls-files -z | xargs -0 touch -c
+fi
+```
+
+Never leave out the `touch`, and never let two worktrees build in the same folder: Cargo compares only the times of files, so it would test the code of another worktree.
+````
+
+The first `cp` is for macOS, the second for Linux. Both share the blocks on the disk until one side changes them, so the copy takes seconds and hardly any space. On Linux, a file system that can't do that, such as ext4, gets no copy and builds from scratch.
+
+Then run `cargo metadata --no-deps --format-version 1` and look at `target_directory`. If it is outside the repository, because of `CARGO_TARGET_DIR` or `build.target-dir` in a Cargo config, all worktrees already share one folder, and a worker can get the test results of another one. Tell the human, and recommend to remove that setting for this project. The lines above don't help until it is gone.
+
+Other build tools get no such lines, unless the human has a way that is proven to keep worktrees apart.
+
 ## 6. Hand over
 
 Show `git status --short` and tell the human:
