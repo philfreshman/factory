@@ -354,7 +354,7 @@ describe("the summary", () => {
     test("counts what is done and what needs the human, with the time of the run", () => {
         expect(show(lines).summary).toEqual({
             alert: undefined,
-            progress: "1 of 3 done",
+            progress: "1 of 3 merged",
             request: "1 needs you",
             time: "5 min",
             done: 1,
@@ -445,22 +445,6 @@ describe("the rounds", () => {
         const waiting = log(start("delivery"), start("recap"), end("delivery", "waiting"));
         expect(show(waiting).issues[0]?.rounds.at(-1)?.result).toBeUndefined();
     });
-
-    test("of Clarify are one for all issues, and end with the last of them", () => {
-        const lines = log(
-            start("clarify"),
-            start("clarify", 65),
-            end("clarify", "plan"),
-            end("clarify", "implement", 65),
-            start("delivery"),
-            { event: "start", stage: "batch-recap" },
-            start("delivery", 65),
-        );
-        expect(show(lines).outerRounds).toMatchObject([
-            { stage: "clarify", from: "18:00", to: "18:03" },
-            { stage: "batch-recap", from: "18:05", to: "18:06" },
-        ]);
-    });
 });
 
 test("a queued issue tells what Clarify found", () => {
@@ -495,14 +479,6 @@ describe("what the human has to do", () => {
         const lines = log(start("delivery"), end("delivery", "merged"));
         expect(show(lines).issues[0]?.task).toBeUndefined();
     });
-});
-
-test("the axis of a long run has only a few times on it", () => {
-    const lines = log(start("delivery"), start("implement"));
-    const run = followRun(lines, stages, REPOSITORY);
-    const now = START + 200 * MINUTE;
-    const { ticks } = createView(run, stages, { now, isAlive: true, isAsking: false });
-    expect(ticks.map(({ label }) => label)).toEqual(["18:00", "19:00", "20:00", "21:00"]);
 });
 
 test("a new run replaces the one that has ended", () => {

@@ -1,135 +1,151 @@
-// Draws the queue of a run from top to bottom in the order of the work: what is done, what needs the
-// human, what runs now and what comes next.
+// Draws the issues that nobody works on: the ones that come next, and the ones that are merged.
 
-import type { IssueStatus, IssueView, QueueFilter, View } from "../types/index.d.ts";
+import type { IssueView, View } from "../types/index.d.ts";
 import {
-    drawChoice,
-    drawPager,
-    findSelected,
+    DELIVER_COMMAND,
+    drawCard,
+    drawCardButton,
+    drawPressable,
+    drawTitle,
+    gapOf,
+    hasStatus,
     ISSUE_LOOKS,
+    lineGapOf,
     type PanelContext,
-    takePage,
+    showIssue,
     TRACK_COLOR,
 } from "./panel-parts.tsx";
 
-const SECTIONS: { title: string; filter: QueueFilter; statuses: IssueStatus[] }[] = [
-    { title: "DONE", filter: "done", statuses: ["finished"] },
-    { title: "NEEDS YOU", filter: "you", statuses: ["waiting", "stopped"] },
-    { title: "NOW", filter: "all", statuses: ["running", "paused"] },
-    { title: "NEXT", filter: "next", statuses: ["queued"] },
-];
-/** Where the list opens: at the first issue of the first of these that has one. */
-const OPENS_AT = ["NOW", "NEXT", "NEEDS YOU"];
-const FILTERS: { filter: QueueFilter; label: string }[] = [
-    { filter: "all", label: "All" },
-    { filter: "you", label: "Needs you" },
-    { filter: "next", label: "Next" },
-    { filter: "done", label: "Done" },
-];
-/** Lines that an issue and the title of a section take. */
-const ISSUE_ROWS = 2;
-const TITLE_ROWS = 1;
-/** Fewer would be no list anymore, so a very low panel scrolls instead. */
-const MIN_ISSUES = 2;
+const LISTS = {
+    queue: { title: "Up next", empty: "No issues are queued." },
+    merged: { title: "Merged", empty: "Nothing is merged yet." },
+} as const;
+type ListName = keyof typeof LISTS;
 
-type Section = (typeof SECTIONS)[number];
-type Entry = { section: Section; issue: IssueView };
-
-export function drawQueue(view: View, rows: number, context: PanelContext) {
-    const { Box, Text } = context.ui;
-    const { filter, queuePage } = context.choices;
-    const sections = SECTIONS.filter((one) => filter === "all" || one.filter === filter);
-    const entries = sections.flatMap((section) =>
-        listIssues(view, section).map((issue) => ({ section, issue })),
-    );
-    const size = Math.max(
-        MIN_ISSUES,
-        Math.floor((rows - sections.length * TITLE_ROWS) / ISSUE_ROWS),
-    );
-    const page = takePage(entries, queuePage ?? findOpeningPage(entries, size), size);
-    return (
-        <Box flexDirection="column" gap="xs">
-            {drawFilters(view, context)}
-            {entries.length === 0 && <Text dimColor>No issues here.</Text>}
-            {sections.map((section) => {
-                const issues = page.shown.filter((entry) => entry.section === section);
-                if (issues.length === 0) return null;
-                return (
-                    <Box key={section.title} flexDirection="column">
-                        <Text size="caption" weight="semibold" dimColor>
-                            {section.title}
-                        </Text>
-                        {issues.map(({ issue }) => drawRow(issue, view, context))}
-                    </Box>
-                );
-            })}
-            {drawPager(page, "queuePage", context)}
-        </Box>
-    );
-}
-
-function findOpeningPage(entries: Entry[], size: number) {
-    const index = OPENS_AT.map((title) =>
-        entries.findIndex(({ section }) => section.title === title),
-    ).find((found) => found >= 0);
-    return Math.floor((index ?? 0) / size);
-}
-
-function listIssues({ issues }: View, { statuses }: Section) {
-    return issues.filter(({ status }) => statuses.includes(status));
-}
-
-function drawFilters(view: View, context: PanelContext) {
+/** Both lists one below the other, for a wide panel. */
+export function drawLists(view: View, context: PanelContext) {
     const { Box } = context.ui;
     return (
-        <Box gap="sm">
-            {FILTERS.map(({ filter, label }) => {
-                const sections = SECTIONS.filter(
-                    (one) => filter === "all" || one.filter === filter,
-                );
-                const count = sections.flatMap((section) => listIssues(view, section)).length;
-                const isChosen = context.choices.filter === filter;
-                return drawChoice(
-                    { key: `filter-${filter}`, label: `${label} ${count}`, isChosen },
-                    { filter, queuePage: null },
-                    context,
-                );
-            })}
+        <Box flexDirection="column" gap={gapOf(context)}>
+            {drawList("queue", view, context)}
+            {drawList("merged", view, context)}
         </Box>
     );
 }
 
-function drawRow(issue: IssueView, view: View, context: PanelContext) {
-    const { Box, Button, Text } = context.ui;
-    const { number, title, headline, detail, time, status } = issue;
-    const { symbol, color } = ISSUE_LOOKS[status];
-    const isSelected = findSelected(view.issues, context.choices)?.number === number;
-    const line = status === "queued" ? (detail ?? headline) : [headline, detail].filter(Boolean);
-    const select = () => context.choose({ issue: number, stage: null, logPage: 0, tab: "issue" });
+/** All of a list, without pages: a surface scrolls a panel that is longer than its window. */
+export function drawList(name: ListName, view: View, context: PanelContext) {
+    const { Box, Text } = context.ui;
+    const issues = listIssues(name, view);
+    return drawCard(
+        <Box flexDirection="column" gap={lineGapOf(context)}>
+            {drawListTitle(name, issues.length, context)}
+            {issues.length === 0 && <Text dimColor>{LISTS[name].empty}</Text>}
+            {issues.map((issue) => drawRow(issue, context))}
+        </Box>,
+        context,
+    );
+}
+
+/** What comes next, and the way to what is merged, for a narrow panel. */
+export function drawQueue(view: View, context: PanelContext) {
+    const { Box } = context.ui;
+    const merged = listIssues("merged", view).length;
     return (
+        <Box flexDirection="column" gap={context.isTerminal ? 0 : "sm"}>
+            {drawList("queue", view, context)}
+            {merged > 0 && drawWayToMerged(merged, context)}
+        </Box>
+    );
+}
+
+/** The name of a list, how long it is, and for the queue the way to make it longer. */
+function drawListTitle(name: ListName, count: number, context: PanelContext) {
+    const { Box, Button, Text } = context.ui;
+    return (
+        <Box justifyContent="space-between" alignItems="center" gap="sm">
+            <Box gap="sm">
+                {drawTitle(LISTS[name].title, context)}
+                <Text dimColor tabular>
+                    {count}
+                </Text>
+            </Box>
+            {name === "queue" && (
+                <Button
+                    key="add"
+                    label="Add issues"
+                    onPress={() => context.draft(DELIVER_COMMAND)}
+                />
+            )}
+        </Box>
+    );
+}
+
+function drawWayToMerged(count: number, context: PanelContext) {
+    const { Box, Text } = context.ui;
+    const label = `${count} merged`;
+    const content = (
+        <Box width="100%" justifyContent="space-between">
+            <Text>{label}</Text>
+            <Text dimColor>→</Text>
+        </Box>
+    );
+    const open = () => context.choose({ tab: "merged" });
+    return (
+        // Without a padding of its own, a desktop adds one to that within the button.
         <Box
-            key={`row-${number}`}
             width="100%"
-            backgroundColor={isSelected ? TRACK_COLOR : undefined}
+            flexDirection="column"
+            padding={0}
+            borderStyle="round"
+            borderColor={TRACK_COLOR}
         >
-            <Button
-                key={`issue-${number}`}
-                label={`Show #${number} ${title}`}
-                plain
-                onPress={select}
-            >
-                <Box flexDirection="column">
-                    <Box gap="sm">
-                        <Text color={color}>{symbol}</Text>
-                        <Text weight="semibold" wrap="truncate-end">
-                            #{number} {title}
-                        </Text>
-                    </Box>
+            {drawCardButton({ key: "all-merged", label, content }, open, context)}
+        </Box>
+    );
+}
+
+function listIssues(name: ListName, { issues }: View) {
+    if (name === "queue") return issues.filter(hasStatus("queued"));
+    // The view has the one that was merged last at the end.
+    return issues.filter(hasStatus("finished")).toReversed();
+}
+
+function drawRow(issue: IssueView, context: PanelContext) {
+    const { Box, Text } = context.ui;
+    const { number, title, detail, time, status } = issue;
+    const { symbol, color } = ISSUE_LOOKS[status];
+    const isSelected = context.choices.issue === number;
+    const content = (
+        <Box width="100%" gap="sm">
+            <Text color={color}>{symbol}</Text>
+            <Box flexGrow={1} flexShrink={1} minWidth={0} flexDirection="column">
+                <Text weight={isSelected ? "semibold" : "regular"} wrap="truncate-end">
+                    #{number} {title}
+                </Text>
+                {detail && (
                     <Text size="footnote" dimColor wrap="truncate-end">
-                        {[line, time].flat().filter(Boolean).join(" · ")}
+                        {detail}
+                    </Text>
+                )}
+            </Box>
+            {time && (
+                <Box flexShrink={0}>
+                    <Text dimColor tabular>
+                        {time}
                     </Text>
                 </Box>
-            </Button>
+            )}
+        </Box>
+    );
+    const show = () => context.choose(showIssue(number));
+    return (
+        <Box key={`row-${number}`} width="100%" flexDirection="column">
+            {drawPressable(
+                { key: `issue-${number}`, label: `#${number} ${title}`, content },
+                show,
+                context,
+            )}
         </Box>
     );
 }
