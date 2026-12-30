@@ -216,7 +216,7 @@ transitions:
 
   - from: triage
     to: plan
-    when: The verdict is `plan`, because the work is too big for one pull request, touches security, or leaves a question open, and no plan of an earlier run still holds. A plan whose slice is merged doesn't, so the next slice gets steps of its own.
+    when: The verdict is `plan`, because the work is too big for one pull request, touches security, or leaves a question open, and no plan of an earlier run still holds. The orchestrator's instructions say when one does.
 
   - from: triage
     to: implement
