@@ -73,7 +73,7 @@ function withoutQuotes(word) {
  * The words from the program on, without what may stand in front: `FOO=bar`, `then`, `timeout 60`.
  * @param {string[]} words
  */
-function fromProgram(words) {
+export function fromProgram(words) {
     const start = words.findIndex(
         (word) => !/^(\w+=|-|\d+[smhd]?$)/.test(word) && !PREFIXES.has(word),
     );

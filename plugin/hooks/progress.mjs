@@ -16,16 +16,18 @@ import { DELIVERY } from "./blueprint.mjs";
 
 /**
  * One line of the logbook. A `queue` line holds the notes of the coordinator. A `start` with an `agent`
- * continues that worker instead of starting a new one.
+ * continues that worker instead of starting a new one. A `push` and a `pull-request` have no stage: they
+ * belong to the one that runs.
  * @typedef {object} LogLine
  * @property {string} time
- * @property {"start" | "end" | "queue"} event
+ * @property {"start" | "end" | "queue" | "push" | "pull-request"} event
  * @property {number} [issue]
  * @property {string} [stage]
  * @property {string} [result]
  * @property {string} [reason] Why a human merges.
  * @property {string} [agent]
  * @property {string} [pr]
+ * @property {string} [pushedAt] When the push arrived. The line can come later.
  * @property {boolean} [isEnded]
  * @property {QueuedIssue[]} [issues]
  */
