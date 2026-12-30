@@ -31,7 +31,7 @@ const NO_CHOICES: Choices = {
 };
 
 // Change a tag when the shape of its value changes, because an old one outlives a reload.
-const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-3" });
+const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-4" });
 const hiddenRow = atom({ plugin: "factory", key: "hiddenRow" } as const, null);
 const choices = atom({ plugin: "factory", key: "choices" } as const, NO_CHOICES, {
     shape: "choices-1",
@@ -178,14 +178,36 @@ async function listFolders($: EngineInterface, path: string): Promise<string[]> 
 }
 
 async function readSession($: EngineInterface, run: RunProgress) {
-    const [now, agents, { state }] = await Promise.all([
+    const [now, agents, { state, transcriptPath }] = await Promise.all([
         $.clock.now(),
         $.agent.list(),
         $.session.info(),
     ]);
-    const hasWorker = agents.some(
+    const workers = agents.filter(
         ({ type, status }) => WORKER_TYPE.test(type) && AT_WORK.has(status),
     );
+    const hasWorker = workers.length > 0;
     const isAlive = isAtWork(run, { now, hasWorker, isIdle: state?.status === "idle" });
-    return { now, isAlive, isAsking: state?.status === "waiting" };
+    const lastActive = await findLastActive(
+        $,
+        transcriptPath,
+        workers.map(({ id }) => id),
+    );
+    return { now, isAlive, isAsking: state?.status === "waiting", lastActive };
+}
+
+/** Claude Code adds to the transcript of an agent with everything that it does. */
+async function findLastActive($: EngineInterface, transcriptPath: string, agents: string[]) {
+    const folder = `${transcriptPath.replace(/\.jsonl$/, "")}/subagents`;
+    const times = await Promise.all(
+        agents.map(async (agent) => {
+            try {
+                return (await $.fs.stat(`${folder}/agent-${agent}.jsonl`)).mtimeMs;
+            } catch {
+                // An agent that has just started has none yet.
+                return 0;
+            }
+        }),
+    );
+    return Math.max(0, ...times) || undefined;
 }

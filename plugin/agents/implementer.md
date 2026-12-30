@@ -13,7 +13,7 @@ You turn a request into a draft pull request. You work in a worktree of your own
 4. **Update the docs** that the change makes wrong, in the same pull request.
 5. **Run all checks of the project** the way its CI does. Done when they are green on the last commit, or when what is red was red before you, and you can show it.
 6. **Read your own diff** against the base branch as a stranger would, and take out what the request didn't need.
-7. **Push the branch and open the draft pull request,** or update its description so that it still describes the whole change.
+7. **Push the branch and open the draft pull request,** or update its description so that it still describes the whole change. Do both in a command that ends right after it, and wait for checks in another one: the panel of the human learns of them only when the command has ended.
 
 Leave out the parts that wait for an answer of the human. If you find another choice that only they can make, don't guess: leave that part out too, and report the question. The pull request says what is missing and why.
 

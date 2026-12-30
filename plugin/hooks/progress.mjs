@@ -16,16 +16,18 @@ import { DELIVERY } from "./blueprint.mjs";
 
 /**
  * One line of the logbook. A `queue` line holds the notes of the coordinator. A `start` with an `agent`
- * continues that worker instead of starting a new one.
+ * continues that worker instead of starting a new one. A `push` and a `pull-request` have no stage: they
+ * belong to the one that runs.
  * @typedef {object} LogLine
  * @property {string} time
- * @property {"start" | "end" | "queue"} event
+ * @property {"start" | "end" | "queue" | "push" | "pull-request"} event
  * @property {number} [issue]
  * @property {string} [stage]
  * @property {string} [result]
  * @property {string} [reason] Why a human merges.
  * @property {string} [agent]
  * @property {string} [pr]
+ * @property {string} [pushedAt] When the push arrived. The line can come later.
  * @property {boolean} [isEnded]
  * @property {QueuedIssue[]} [issues]
  */
@@ -58,6 +60,8 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {string} [stage] The id of the stage it is at, or was at last.
  * @property {number} since When that stage started or ended, in milliseconds.
  * @property {Record<string, Visit>} visits By the id of the stage.
+ * @property {boolean} hasCurrentPullRequest Whether `pr` is from this delivery. Land may have merged it already.
+ * @property {number} [pushedAt] The last push in this round of its stage, in milliseconds.
  * @property {Round[]} history What it went through, except for the delivery as a whole.
  */
 
@@ -80,6 +84,7 @@ import { DELIVERY } from "./blueprint.mjs";
  * @typedef {object} Session
  * @property {number} now
  * @property {boolean} isAlive Whether an agent or the coordinator is at work.
+ * @property {number} [lastActive] When an agent at work last did something, in milliseconds.
  * @property {boolean} isAsking Whether a question or a permission prompt waits for the human.
  */
 
@@ -100,10 +105,14 @@ const MERGE_REASONS = new Map([
 ]);
 const NEEDS_APPROVAL = "needs approval";
 
+const SECOND_MS = 1000;
 const MINUTE_MS = 60_000;
+/** Every change draws the panel again, so the seconds move on in steps. */
+const ACTIVITY_STEP_MS = 10_000;
 /** Between the end of one agent and the start of the next, nobody seems to be at work for a moment. */
 const HANDOVER_MS = 15_000;
 const MINUTES_PER_HOUR = 60;
+const PULL_REQUEST_NUMBER = /\d+$/;
 const UTC_OFFSET = /([+-])(\d\d):(\d\d)$/;
 /** Where the time of day stands in an ISO time, such as `19:04`. */
 const CLOCK_RANGE = /** @type {const} */ ([11, 16]);
@@ -154,6 +163,8 @@ export function followRun(lines, stages, repositoryUrl) {
         run.utcOffset = readUtcOffset(line.time);
         if (line.event === "queue") {
             readQueue(run, line, noted, time);
+        } else if (line.event === "push" || line.event === "pull-request") {
+            followWork(run, line);
         } else if (line.issue === undefined) {
             Object.assign(run, { stage: line.stage, since: time, isEnded: false });
             if (line.stage) startOuterRound(run, line.stage, time);
@@ -163,7 +174,7 @@ export function followRun(lines, stages, repositoryUrl) {
             if (line.stage === DELIVERY) followDelivery(run, issue, line, time, innerStages);
             else followStage(issue, line, line.stage, time, innerStages);
             if (!innerStages.has(line.stage)) followOuterRound(run, line, line.stage, time);
-            if (line.pr) issue.pr = line.pr;
+            if (line.pr) Object.assign(issue, { pr: line.pr, hasCurrentPullRequest: true });
         }
     }
     return run;
@@ -262,6 +273,8 @@ function followDelivery(run, issue, { event, result, reason, agent }, time, inne
         }
     }
     run.stage = undefined;
+    // After a result, the human may have merged or closed it.
+    if (issue.status !== "running") issue.hasCurrentPullRequest = false;
     if (!agent) {
         const history = issue.history.filter(({ stage }) => !innerStages.has(stage));
         Object.assign(issue, { visits: {}, history, stage: undefined, since: time });
@@ -297,7 +310,21 @@ function followStage(issue, { event, result }, stage, time, innerStages) {
         if (before && other !== DELIVERY) endVisit(before, time);
     }
     visit(issue, stage, time, isNewRound);
-    Object.assign(issue, { stage, since: time, status: "running", result: undefined });
+    Object.assign(issue, { stage, since: time, status: "running" });
+    Object.assign(issue, { result: undefined, pushedAt: undefined });
+}
+
+/**
+ * @param {RunProgress} run
+ * @param {LogLine} line
+ */
+function followWork(run, { issue: number, pr, pushedAt }) {
+    const issue = run.issues.find((other) => other.number === number);
+    if (!issue) return;
+    if (pr) Object.assign(issue, { pr, hasCurrentPullRequest: true });
+    const time = Date.parse(pushedAt ?? "");
+    // The hook writes on its own, so the next stage may have started before this line.
+    if (time >= issue.since) issue.pushedAt = time;
 }
 
 /**
@@ -359,7 +386,16 @@ function findOrAdd(run, number, repositoryUrl) {
  * @returns {IssueProgress}
  */
 function newIssue(number, url) {
-    return { number, title: "", url, status: "queued", since: 0, visits: {}, history: [] };
+    return {
+        number,
+        title: "",
+        url,
+        status: "queued",
+        since: 0,
+        visits: {},
+        hasCurrentPullRequest: false,
+        history: [],
+    };
 }
 
 /**
@@ -399,7 +435,8 @@ export function createView(run, stages, session) {
             const rounds = listRounds(issue, run, stages, end);
             const text = describeIssue(issue, stages, session);
             const task = describeTask(issue);
-            return { number, title, url, pr, status, steps, rounds, task, ...text };
+            const activity = describeActivity(issue, run, session);
+            return { number, title, url, pr, status, steps, rounds, task, activity, ...text };
         }),
     };
 }
@@ -739,6 +776,45 @@ function describeCurrentStage(issue, stages, { now, isAlive }) {
     const end = hasEnded && `${visited.result ?? "finished"} ${time} ago`;
     const detail = [round, end, !isAlive && "Paused"].filter(Boolean).join(" · ") || undefined;
     return { detail, time: isAlive && !hasEnded ? time : undefined };
+}
+
+/**
+ * What goes on within the current stage, such as `PR #153, last push 10:49 · Last active 20 s ago`.
+ * An agent can be quiet for minutes during a long test run, so this never calls it stuck.
+ * @param {IssueProgress} issue
+ * @param {RunProgress} run
+ * @param {Session} session
+ */
+function describeActivity(issue, { utcOffset }, { now, isAlive, lastActive }) {
+    // Clarify looks at several issues at once, and the last activity doesn't say at which one.
+    const isDelivered = issue.visits[DELIVERY]?.isRunning;
+    if (!isAlive || !isDelivered || !issue.visits[issue.stage ?? ""]?.isRunning) return undefined;
+    const active = lastActive === undefined ? undefined : describeLastActive(now - lastActive);
+    return [describeWork(issue, utcOffset), active].filter(Boolean).join(" · ") || undefined;
+}
+
+/**
+ * @param {IssueProgress} issue
+ * @param {number} utcOffset
+ */
+function describeWork({ pr, hasCurrentPullRequest, pushedAt }, utcOffset) {
+    const name = hasCurrentPullRequest && pr && `PR #${numberOfPullRequest(pr)}`;
+    if (!pushedAt) return name || undefined;
+    const clock = formatClock(pushedAt, utcOffset);
+    return name ? `${name}, last push ${clock}` : `Last push ${clock}`;
+}
+
+/** @param {string} url */
+export function numberOfPullRequest(url) {
+    return PULL_REQUEST_NUMBER.exec(url)?.[0];
+}
+
+/** @param {number} milliseconds */
+function describeLastActive(milliseconds) {
+    if (milliseconds < ACTIVITY_STEP_MS) return "Active now";
+    if (milliseconds >= MINUTE_MS) return `Last active ${formatDuration(milliseconds)} ago`;
+    const steps = Math.floor(milliseconds / ACTIVITY_STEP_MS);
+    return `Last active ${(steps * ACTIVITY_STEP_MS) / SECOND_MS} s ago`;
 }
 
 /**

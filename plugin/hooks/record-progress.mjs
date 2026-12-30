@@ -1,7 +1,8 @@
-// Writes down what happens in a run of the factory: which stage starts for which issue, how it ends, and
-// how the queue looks. Claude Code runs it by itself, so no agent has to remember to report. It adds
-// lines to `~/.claude/factory/runs/<owner>/<repo>/<session>.jsonl`, one file for each run, which the mod
-// `show-progress` reads. It never stops a run: whatever goes wrong here is ignored.
+// Writes down what happens in a run of the factory: which stage starts for which issue, how it ends, what
+// its agent pushed meanwhile, and how the queue looks. Claude Code runs it by itself, so no agent has to
+// remember to report. It adds lines to `~/.claude/factory/runs/<owner>/<repo>/<session>.jsonl`, one file
+// for each run, which the mod `show-progress` reads. It never stops a run: whatever goes wrong here is
+// ignored.
 
 import {
     appendFileSync,
@@ -18,6 +19,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DELIVERY, readStages } from "./blueprint.mjs";
+import { findAttempt, findNewPullRequest, findPullRequest, findPush } from "./published-work.mjs";
 
 /** @typedef {import("./blueprint.mjs").Stage} Stage */
 /** @typedef {import("./progress.mjs").LogLine} LogLine */
@@ -46,6 +48,8 @@ import { DELIVERY, readStages } from "./blueprint.mjs";
  * @property {string} [last_assistant_message]
  * @property {string} [tool_name]
  * @property {Record<string, unknown>} [tool_input]
+ * @property {unknown} [tool_response]
+ * @property {string} [error] What a command printed that ended red.
  */
 
 /** The coordinator keeps the queue in this file. The skill `deliver` says how it is written. */
@@ -64,16 +68,30 @@ const ISSUE_LINE = new RegExp(`^Issue: (${ISSUE_URL})`, "m");
 const ISSUE_LINE_IN_JSON = new RegExp(String.raw`(?:"|\\n)Issue: (${ISSUE_URL})`);
 const QUEUE_ENTRY = new RegExp(String.raw`^\d+\. \[#\d+ (.*)\]\((${ISSUE_URL})\)(?::\s*(.*))?$`);
 const RUN_STATE = /^State: *(running|ended)\b/m;
+const COMMAND_TOOL = "Bash";
 /** A prompt stands at the start of a transcript, which can grow to many megabytes. */
 const TRANSCRIPT_HEAD_BYTES = 1024 * 1024;
 
 /**
  * The lines that an event adds to the logbook, without their time.
  * @param {HookInput} input
+ * @returns {Entry[]}
+ */
+export function describeEvent(input) {
+    // Most events are commands, and they need no blueprint.
+    if (input.tool_name === COMMAND_TOOL) return describeCommand(input);
+    const blueprint = new URL("../factory.yaml", import.meta.url);
+    const entry = describeStep(input, readStages(readFileSync(blueprint, "utf8")));
+    return entry ? [entry] : [];
+}
+
+/**
+ * What an event tells about the stages or the queue.
+ * @param {HookInput} input
  * @param {Stage[]} stages
  * @returns {Entry | undefined}
  */
-export function describeEvent(input, stages) {
+function describeStep(input, stages) {
     const { hook_event_name: event, tool_name: tool } = input;
     if (event === "SubagentStop") {
         return describeEnd(input, textOf(input.last_assistant_message), stages);
@@ -117,7 +135,9 @@ function describeReturn(input) {
     const agent = textOf(input.tool_input?.to);
     const issue = issueOfAgent(input, agent);
     if (!issue) return undefined;
-    const last = readLog(logPath(issue, input.session_id)).findLast((line) => line.agent === agent);
+    const last = readLog(logPath(issue, input.session_id)).findLast(
+        (line) => line.agent === agent && line.stage,
+    );
     if (!last?.stage) return undefined;
     return { issue, line: { issue: issue.number, stage: last.stage, event: "start", agent } };
 }
@@ -167,6 +187,43 @@ function describeQueue(input, stages) {
     const { isEnded, issues } = readNotes(readFileSync(path, "utf8"), results);
     const issue = findIssue(`Issue: ${issues[0]?.url}`);
     return { issue, line: { event: "queue", isEnded, issues } };
+}
+
+/**
+ * What an agent of the factory published with a command: a push, a pull request, or both.
+ * @param {HookInput} input
+ * @returns {Entry[]}
+ */
+function describeCommand(input) {
+    if (!input.agent_type?.startsWith(PLUGIN_PREFIX)) return [];
+    const attempt = findAttempt(textOf(input.tool_input?.command), input.cwd);
+    const issue = attempt && issueOfAgent(input, input.agent_id);
+    if (!issue) return [];
+    const lines = readLog(logPath(issue, input.session_id)).filter(
+        (line) => line.issue === issue.number,
+    );
+    const push = findPush(attempt.pushFolders, lines);
+    const pr = attempt.hasPullRequest
+        ? findNewPullRequest(outputOf(input), issue, lines)
+        : undefined;
+    // Without a stage, so that a panel from before these lines skips them.
+    const work = { issue: issue.number, agent: input.agent_id };
+    /** @type {Entry[]} */
+    const entries = [];
+    if (push) {
+        entries.push({ issue, line: { ...work, event: "push", pushedAt: formatTime(push) } });
+    }
+    if (pr) entries.push({ issue, line: { ...work, event: "pull-request", pr } });
+    return entries;
+}
+
+/**
+ * What a command printed, also one that ended red.
+ * @param {HookInput} input
+ */
+function outputOf({ tool_response: response, error }) {
+    const { stdout } = /** @type {{ stdout?: unknown }} */ (response ?? {});
+    return `${textOf(stdout)}\n${textOf(error)}`;
 }
 
 /**
@@ -220,18 +277,6 @@ export function findReason(report, words) {
 function startingWord(text, words) {
     const plain = text.replace(/^[\W_]+/, "").toLowerCase();
     return words.find((word) => plain.startsWith(word) && !/^\w/.test(plain.slice(word.length)));
-}
-
-/**
- * @param {string} report
- * @param {Issue} issue
- * @returns {string | undefined}
- */
-function findPullRequest(report, { url, owner, repo }) {
-    const start = `${new URL(url).origin}/${owner}/${repo}/pull/`;
-    const [, rest] = report.split(start, 2);
-    const number = /^\d+/.exec(rest ?? "")?.[0];
-    return number && start + number;
 }
 
 /**
@@ -345,9 +390,14 @@ export function formatTime(date) {
 
 /** @param {HookInput} input */
 function record(input) {
-    const blueprint = new URL("../factory.yaml", import.meta.url);
-    const entry = describeEvent(input, readStages(readFileSync(blueprint, "utf8")));
-    if (!entry) return;
+    for (const entry of describeEvent(input)) write(entry, input);
+}
+
+/**
+ * @param {Entry} entry
+ * @param {HookInput} input
+ */
+function write(entry, input) {
     const path = entry.issue ? logPath(entry.issue, input.session_id) : findLog(input.session_id);
     if (!path) return;
     mkdirSync(dirname(path), { recursive: true });
