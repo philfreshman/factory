@@ -241,6 +241,58 @@ test("a long queue has pages", async ($, on) => {
     await panel.unmount();
 });
 
+test("the queue reads in the order of the work, and opens at the current issue", async ($, on) => {
+    const deliver = (minute: number, number: number, result: string) =>
+        line(minute, { event: "start", issue: number, stage: "delivery" }) +
+        line(minute + 1, { event: "end", issue: number, stage: "delivery", result });
+    const issues = Array.from({ length: 12 }, (_, index) => issue(index + 1));
+    const log =
+        line(0, { event: "queue", isEnded: false, issues }) +
+        deliver(1, 2, "merged") +
+        deliver(3, 1, "merged") +
+        [3, 4, 5, 6, 7].map((number) => deliver(number * 2, number, "merged")).join("") +
+        deliver(16, 8, "waiting") +
+        line(18, { event: "start", issue: 9, stage: "delivery" });
+    const { clock } = mockSession(on, log);
+    await $.session.start(DESKTOP);
+    await clock.advance(POLL);
+    const readList = async (rows: number) => {
+        const props = { ...PANEL.props, scroll: { offset: 0, bodyRows: rows } };
+        const panel = await $.ui.mount({ ...PANEL, props, surface: "terminal" });
+        await panel.press({ key: "tab-queue" });
+        const texts = (await panel.findAll({ type: "Text" })).map(({ text }) => text);
+        return { panel, list: texts.filter((text) => /^([A-Z ]{3,}|#\d+ Title \d+)$/.test(text)) };
+    };
+    const name = (number: number) => `#${number} Title ${number}`;
+
+    const high = await readList(80);
+    expect(high.list).toEqual([
+        "DONE",
+        ...[2, 1, 3, 4, 5, 6, 7].map(name),
+        "NEEDS YOU",
+        name(8),
+        "NOW",
+        name(9),
+        "NEXT",
+        ...[10, 11, 12].map(name),
+    ]);
+    await high.panel.unmount();
+
+    const low = await readList(20);
+    expect(low.list).toContain(name(9));
+    expect(low.list).not.toContain(name(1));
+    await low.panel.press({ key: "queuePage-back" });
+    expect(await low.panel.find({ type: "Text", text: name(9) })).toBeUndefined();
+    await $.command.run({
+        command: "factory-progress",
+        args: "",
+        origin: { kind: "composer" },
+        presentation: { isFullscreen: false, columns: 80 },
+    });
+    expect(await low.panel.find({ type: "Text", text: name(9) })).toBeDefined();
+    await low.panel.unmount();
+});
+
 test("the panel takes the whole window and goes back", async ($, on) => {
     const { session, clock } = mockSession(on, START_LINES);
     await $.session.start(DESKTOP);

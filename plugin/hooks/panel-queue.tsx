@@ -1,4 +1,5 @@
-// Draws the queue of a run: what needs the human first, then what runs, comes next and is done.
+// Draws the queue of a run from top to bottom in the order of the work: what is done, what needs the
+// human, what runs now and what comes next.
 
 import type { IssueStatus, IssueView, QueueFilter, View } from "../types/index.d.ts";
 import {
@@ -12,11 +13,13 @@ import {
 } from "./panel-parts.tsx";
 
 const SECTIONS: { title: string; filter: QueueFilter; statuses: IssueStatus[] }[] = [
+    { title: "DONE", filter: "done", statuses: ["finished"] },
     { title: "NEEDS YOU", filter: "you", statuses: ["waiting", "stopped"] },
     { title: "NOW", filter: "all", statuses: ["running", "paused"] },
     { title: "NEXT", filter: "next", statuses: ["queued"] },
-    { title: "DONE", filter: "done", statuses: ["finished"] },
 ];
+/** Where the list opens: at the first issue of the first of these that has one. */
+const OPENS_AT = ["NOW", "NEXT", "NEEDS YOU"];
 const FILTERS: { filter: QueueFilter; label: string }[] = [
     { filter: "all", label: "All" },
     { filter: "you", label: "Needs you" },
@@ -30,6 +33,7 @@ const TITLE_ROWS = 1;
 const MIN_ISSUES = 2;
 
 type Section = (typeof SECTIONS)[number];
+type Entry = { section: Section; issue: IssueView };
 
 export function drawQueue(view: View, rows: number, context: PanelContext) {
     const { Box, Text } = context.ui;
@@ -42,7 +46,7 @@ export function drawQueue(view: View, rows: number, context: PanelContext) {
         MIN_ISSUES,
         Math.floor((rows - sections.length * TITLE_ROWS) / ISSUE_ROWS),
     );
-    const page = takePage(entries, queuePage, size);
+    const page = takePage(entries, queuePage ?? findOpeningPage(entries, size), size);
     return (
         <Box flexDirection="column" gap="xs">
             {drawFilters(view, context)}
@@ -64,6 +68,13 @@ export function drawQueue(view: View, rows: number, context: PanelContext) {
     );
 }
 
+function findOpeningPage(entries: Entry[], size: number) {
+    const index = OPENS_AT.map((title) =>
+        entries.findIndex(({ section }) => section.title === title),
+    ).find((found) => found >= 0);
+    return Math.floor((index ?? 0) / size);
+}
+
 function listIssues({ issues }: View, { statuses }: Section) {
     return issues.filter(({ status }) => statuses.includes(status));
 }
@@ -80,7 +91,7 @@ function drawFilters(view: View, context: PanelContext) {
                 const isChosen = context.choices.filter === filter;
                 return drawChoice(
                     { key: `filter-${filter}`, label: `${label} ${count}`, isChosen },
-                    { filter, queuePage: 0 },
+                    { filter, queuePage: null },
                     context,
                 );
             })}

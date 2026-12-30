@@ -294,6 +294,29 @@ describe("the summary", () => {
     });
 });
 
+describe("the order of the issues", () => {
+    const numbersOf = (lines: LogLine[]) => show(lines).issues.map(({ number }) => number);
+    const lines = log(
+        start("delivery", 68),
+        end("delivery", "merged", 68),
+        start("delivery", 67),
+        end("delivery", "merged", 67),
+        start("delivery", 70),
+    );
+
+    test("is the one they were finished in, and then the one of the queue", () => {
+        const notes = queue({ 67: undefined, 68: undefined, 69: undefined, 70: undefined });
+        const first = log({ ...notes, issues: notes.issues.toReversed() });
+        expect(numbersOf([...first, ...lines])).toEqual([68, 67, 70, 69]);
+    });
+
+    test("stays when the notes repeat the results later", () => {
+        const notes = queue({ 67: "merged", 68: "merged", 69: undefined, 70: undefined });
+        const later = { ...notes, time: new Date(START + 9 * MINUTE).toISOString() };
+        expect(numbersOf([...lines, later])).toEqual([68, 67, 69, 70]);
+    });
+});
+
 describe("the rounds", () => {
     test("have a time of day, and a number from the second one on", () => {
         const lines = log(
