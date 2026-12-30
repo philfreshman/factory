@@ -3,7 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import { DELIVERY } from "./blueprint.mjs";
-import { fromProgram, splitCommands, withoutOptions } from "./shell.mjs";
+import { fromProgram, GH_OPTIONS_WITH_VALUE, splitCommands, withoutOptions } from "./shell.mjs";
 
 /** @typedef {import("./progress.mjs").LogLine} LogLine */
 
@@ -31,9 +31,10 @@ export function findAttempt(command) {
         ([program, ...args]) =>
             program === "git" && withoutOptions(args, GIT_OPTIONS_WITH_VALUE)[0] === "push",
     );
-    const hasPullRequest = programs.some(
-        ([program, topic, action]) => program === "gh" && topic === "pr" && action === "create",
-    );
+    const hasPullRequest = programs.some(([program, ...args]) => {
+        const [topic, action] = withoutOptions(args, GH_OPTIONS_WITH_VALUE);
+        return program === "gh" && topic === "pr" && action === "create";
+    });
     return hasPush || hasPullRequest ? { hasPush, hasPullRequest } : undefined;
 }
 

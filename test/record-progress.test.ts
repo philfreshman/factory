@@ -232,6 +232,11 @@ describe("work within a stage", () => {
         expect(readWork()).toMatchObject([{ event: "push" }]);
     });
 
+    test("records a pull request of a repository that is named first", () => {
+        finishCommand("gh -R owner/repo pr create --fill", PULL_REQUEST);
+        expect(readWork()).toMatchObject([{ event: "pull-request", pr: PULL_REQUEST }]);
+    });
+
     test("records no push that failed or had nothing to do", () => {
         failCommand("git push origin feat/x", "Exit code 1\n! [rejected] feat/x -> feat/x");
         finishCommand("git push origin feat/x 2>&1 | tail -3", "error: failed to push some refs");
