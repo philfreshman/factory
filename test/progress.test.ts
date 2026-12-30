@@ -354,7 +354,7 @@ describe("the summary", () => {
     test("counts what is done and what needs the human, with the time of the run", () => {
         expect(show(lines).summary).toEqual({
             alert: undefined,
-            progress: "1 of 3 done",
+            progress: "1 of 3 merged",
             request: "1 needs you",
             time: "5 min",
             done: 1,

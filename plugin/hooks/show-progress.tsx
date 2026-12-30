@@ -24,17 +24,14 @@ const OWN_DRAFT = /^\/factory:deliver( \d*)?$/;
 const NO_CHOICES: Choices = {
     issue: null,
     stage: null,
-    tab: "issue",
-    filter: "all",
-    queuePage: null,
-    logPage: 0,
+    tab: "run",
 };
 
 // Change a tag when the shape of its value changes, because an old one outlives a reload.
 const view = atom({ plugin: "factory", key: "view" } as const, null, { shape: "view-4" });
 const hiddenRow = atom({ plugin: "factory", key: "hiddenRow" } as const, null);
 const choices = atom({ plugin: "factory", key: "choices" } as const, NO_CHOICES, {
-    shape: "choices-2",
+    shape: "choices-3",
 });
 
 interface Log {
@@ -103,27 +100,23 @@ export const register: Register = (on) => {
     });
 
     on("ui.render", { component: "Pane", requestId: PANEL }, async ($, e) => {
-        const { placement, bodyColumns, scroll } = e.props;
+        const { placement, bodyColumns } = e.props;
         const context: PanelContext = {
             ui: $.ui.resolve(e),
             isTerminal: e.surface === "terminal",
             columns: bodyColumns,
-            rows: scroll.bodyRows,
-            isFull: placement === "full",
             choices: await read($, choices),
             choose: (chosen) => update($, choices, (before) => ({ ...before, ...chosen })),
             draft: (text) => fillMessageBox($, text),
-            setFull: (isFull) => openPanel($, isFull ? "full" : undefined),
         };
         const current = await read($, view);
         return placement === "widget" ? drawGlance(current, context) : drawPanel(current, context);
     });
 };
 
-async function openPanel($: EngineInterface, placement?: "full") {
-    // An old page may no longer have the current issue on it.
-    await update($, choices, (before) => ({ ...before, queuePage: null }));
-    return $.ui.open({ id: PANEL, title: PANEL_TITLE, placement });
+async function openPanel($: EngineInterface) {
+    await update($, choices, (before) => ({ ...before, tab: "run" as const }));
+    return $.ui.open({ id: PANEL, title: PANEL_TITLE });
 }
 
 /** Only the human sends a message. What they have already typed stays. */

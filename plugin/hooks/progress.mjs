@@ -594,7 +594,7 @@ function summarize(run, session) {
     const isGoingOn = session.isAlive && !run.isEnded;
     return {
         alert: run.isEnded ? undefined : describeHold(session),
-        progress: `${done} of ${total} done`,
+        progress: `${done} of ${total} merged`,
         request: describeWaiting(waiting),
         time: formatDuration((isGoingOn ? session.now : run.lastEvent) - run.start),
         done,

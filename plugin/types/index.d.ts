@@ -74,7 +74,7 @@ export type IssueView = {
 export type Summary = {
     /** What holds the run up. */
     alert?: string;
-    /** Such as `1 of 3 done`. */
+    /** Such as `1 of 3 merged`. */
     progress: string;
     /** Such as `1 needs you`. Missing if nothing does. */
     request?: string;
@@ -104,19 +104,14 @@ export type View = {
     issues: IssueView[];
 };
 
-export type QueueFilter = "all" | "you" | "next" | "done";
-
 /** What the human has chosen to see in the panel. */
 export type Choices = {
     /** Without one, the panel follows the current issue. */
     issue: number | null;
-    /** The only stage that the logbook shows. */
+    /** The only stage that the history shows. */
     stage: string | null;
-    tab: "issue" | "queue";
-    filter: QueueFilter;
-    /** The pages of the two lists, counted from 0. Without one, the queue shows the current issue. */
-    queuePage: number | null;
-    logPage: number;
+    /** What a narrow panel shows. A wide one has room for all of it. */
+    tab: "run" | "issue" | "merged";
 };
 
 declare module "claude-code" {

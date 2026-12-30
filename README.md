@@ -74,12 +74,13 @@ One session can do a long queue. It only keeps the queue, and each issue gets an
 
 **See how it stands.** While a run goes on, the desktop app of Claude Code shows a row above the message box, such as `Factory: #64 Implement, 14 min · 2 queued`. "Show stages" opens a dashboard, and `/factory-progress` does so at any time, also while Claude works. Both update by themselves, and ask nothing of Claude. The dashboard has:
 
-- **The run on one time axis,** in the colors of the stages. Point at a part to read what it was.
-- **The whole queue** in the order of the work: what is done, what needs you, what runs now and what comes next.
-- **One issue:** a lane for each stage with its rounds, and a logbook. Click a stage to see only that one there. While a stage runs, it also names its pull request, and says when the stage pushed last, and how long ago an agent was last active. An agent can be quiet for minutes during a long test run.
+- **The run as a bar,** with a piece for each issue: merged, at work, waiting for you or queued.
+- **A lane for each issue** that is being worked on or needs you, with its stages. Click it to see more.
+- **One issue:** its stages with their times and results, and its history. Click a stage to see only that one there. While a stage runs, it also names its pull request, says why the stage runs again if it does, when it pushed last, and how long ago an agent was last active. An agent can be quiet for minutes during a long test run.
+- **What comes next and what is merged.**
 - **What waits for you,** with a link to the place on GitHub, and the reason if a merge is left to you. "Go on with it" writes the command for that issue into the message box, and you send it.
 
-"Expand" gives it the whole window, with the queue beside the issue. It all comes from a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, the pull requests, the times of pushes and where the notes of the run are, but no reports.
+In a wide panel, all of this is side by side. It all comes from a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, the pull requests, the times of pushes and where the notes of the run are, but no reports.
 
 The loop stops at every permission prompt, so allow the commands that it needs, such as `gh pr merge`, before you leave it alone.
 

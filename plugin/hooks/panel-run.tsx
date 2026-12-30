@@ -1,70 +1,57 @@
-// Draws the run as a whole: its head with what holds it up, and every stage of it on one time axis.
+// Draws the run as a whole: its head, a bar with a piece for each issue, and a lane for each issue that
+// is being worked on or needs the human.
 
-import type { IssueView, RoundView, View } from "../types/index.d.ts";
+import type { IssueView, Task, View } from "../types/index.d.ts";
+import { drawActions } from "./panel-issue.tsx";
 import {
-    colorOf,
-    DELIVER_COMMAND,
-    describeRound,
-    drawBars,
-    drawChoice,
+    cardPaddingOf,
+    colorOfStep,
+    drawCardButton,
+    drawPressable,
+    drawSegments,
     findSelected,
-    FULL_WIDTH,
+    hasStatus,
+    ISSUE_LOOKS,
+    lineGapOf,
     type PanelContext,
-    placeOnAxis,
+    type Segment,
+    showIssue,
+    TRACK_COLOR,
 } from "./panel-parts.tsx";
 
-interface Block {
-    issue: IssueView;
-    start: number;
-    end: number;
-}
+/** The colors of the bar in their order, by what the issues are doing. */
+const PROGRESS: { color: string; isIn: (issue: IssueView) => boolean }[] = [
+    { color: "success", isIn: hasStatus("finished") },
+    { color: "suggestion", isIn: hasStatus("running", "paused") },
+    { color: "warning", isIn: hasStatus("waiting", "stopped") },
+    { color: TRACK_COLOR, isIn: hasStatus("queued") },
+];
+/** A piece of the bar and the space beside it. */
+const COLUMNS_PER_PIECE = 2;
+const LANE_GAP_COLUMNS = 2;
+/**
+ * With less room than for both, the title and the stages of a wide lane shrink in this proportion.
+ * With more, only the title grows.
+ */
+const LANE_TITLE_COLUMNS = 56;
+const LANE_STAGES_COLUMNS = 28;
+const LANE_TIME_COLUMNS = 10;
 
-export function drawHead(view: View, context: PanelContext) {
-    const { Box, Button, Text } = context.ui;
+export function drawHead(view: View, isWide: boolean, context: PanelContext) {
+    const { Box, Text } = context.ui;
     const { summary, repository, outerStage } = view;
     const { words, color } = describeState(view);
     return (
         <Box flexDirection="column">
-            <Box justifyContent="space-between" gap="sm">
-                <Box gap="sm">
-                    <Text color={color}>●</Text>
-                    <Text weight="semibold">{words}</Text>
-                    <Text dimColor tabular>
-                        {summary.time}
-                    </Text>
-                    <Text dimColor wrap="truncate-end">
-                        {outerStage ?? repository}
-                    </Text>
-                </Box>
-                <Button
-                    key="size"
-                    label={context.isFull ? "Dock" : "Expand"}
-                    plain
-                    onPress={() => context.setFull(!context.isFull)}
-                />
-            </Box>
-            <Box gap="md" alignItems="center">
-                <Text>{summary.progress}</Text>
-                {summary.request && (
-                    <Button
-                        key="needs-you"
-                        label={summary.request}
-                        plain
-                        onPress={() =>
-                            context.choose({ filter: "you", queuePage: null, tab: "queue" })
-                        }
-                    >
-                        <Text color="warning" weight="semibold">
-                            {summary.request}
-                        </Text>
-                    </Button>
-                )}
-                <Button
-                    key="add"
-                    label="Add issues"
-                    plain
-                    onPress={() => context.draft(DELIVER_COMMAND)}
-                />
+            <Text size="heading" weight="semibold" wrap="truncate-end">
+                {isWide ? repository : repository.split("/").at(-1)}
+            </Text>
+            <Box gap="sm">
+                <Text color={color}>●</Text>
+                <Text color={color}>{words}</Text>
+                <Text dimColor tabular wrap="truncate-end">
+                    {[summary.time, outerStage].filter(Boolean).join(" · ")}
+                </Text>
             </Box>
         </Box>
     );
@@ -75,92 +62,157 @@ function describeState({ summary: { alert }, isEnded }: View) {
     return isEnded ? { words: "Ended", color: "inactive" } : { words: "Running", color: "success" };
 }
 
-export function drawRibbon(view: View, context: PanelContext) {
+export function drawProgress(view: View, isWide: boolean, context: PanelContext) {
+    const { Box, Text } = context.ui;
+    const { issues, summary } = view;
+    const running = issues.filter(hasStatus("running", "paused")).length;
+    const queued = issues.filter(hasStatus("queued")).length;
+    const waiting = issues.find(hasStatus("waiting"));
+    return (
+        <Box flexDirection="column" gap={context.isTerminal ? 0 : "sm"}>
+            {drawSegments(listPieces(issues, context.columns), context)}
+            <Box gap="md" alignItems="center">
+                <Text>{summary.progress}</Text>
+                {isWide && running > 0 && <Text dimColor>{`${running} running`}</Text>}
+                {summary.request &&
+                    waiting &&
+                    drawPressable(
+                        {
+                            key: "needs-you",
+                            label: summary.request,
+                            content: (
+                                <Text color="warning" weight="semibold">
+                                    {summary.request}
+                                </Text>
+                            ),
+                        },
+                        () => context.choose(showIssue(waiting.number)),
+                        context,
+                    )}
+                {isWide && queued > 0 && <Text dimColor>{`${queued} queued`}</Text>}
+            </Box>
+        </Box>
+    );
+}
+
+/** One piece for each issue, or one for each color if there are too many issues for that. */
+export function listPieces(issues: IssueView[], columns: number): Segment[] {
+    const groups = PROGRESS.map(({ color, isIn }) => ({
+        color,
+        share: issues.filter(isIn).length,
+    }));
+    if (issues.length * COLUMNS_PER_PIECE > columns) return groups.filter(({ share }) => share > 0);
+    return groups.flatMap(({ color, share }) =>
+        Array.from({ length: share }, () => ({ color, share: 1 })),
+    );
+}
+
+/** The issues at work come first, because many others can wait for the human at the same time. */
+export function drawLanes(view: View, isWide: boolean, context: PanelContext) {
     const { Box } = context.ui;
-    const bars = [
-        ...view.outerRounds.map((round) => toBar(round)),
-        ...view.issues.flatMap((issue) => issue.rounds.map((round) => toBar(round, issue))),
-    ].toSorted((a, b) => a.start - b.start);
-    if (bars.length === 0) return null;
+    const lanes = [
+        ...view.issues.filter(hasStatus("running", "paused")),
+        ...view.issues.filter(hasStatus("waiting", "stopped")),
+    ];
+    if (lanes.length === 0) return null;
+    const selected = isWide ? findSelected(view.issues, context.choices) : undefined;
     return (
-        // The hints show on an empty line above the bars.
-        <Box flexDirection="column" paddingTop={1}>
-            {drawBars(bars, view, context.columns, context)}
-            {drawLabels(view, context)}
-            {drawTicks(view, context)}
+        <Box flexDirection="column" gap={context.isTerminal ? 0 : "sm"}>
+            {lanes.map((issue) => (
+                <Box
+                    key={`lane-${issue.number}`}
+                    width="100%"
+                    flexDirection="column"
+                    // Without it, a desktop adds its own padding to the one within the button.
+                    padding={0}
+                    borderStyle="round"
+                    borderColor={issue === selected ? "suggestion" : TRACK_COLOR}
+                >
+                    {drawLane(issue, isWide, context)}
+                    {!isWide && issue.task && drawLaneTask(issue.task, issue, context)}
+                </Box>
+            ))}
         </Box>
     );
 }
 
-function toBar(round: RoundView, issue?: IssueView) {
-    const hint = describeRound(round);
-    return {
-        key: `run-${issue?.number ?? "outer"}-${round.stage}-${round.start}`,
-        start: round.start,
-        end: round.end,
-        color: colorOf(round.color),
-        hint: issue ? `#${issue.number} ${hint}` : hint,
-    };
+function drawLane(issue: IssueView, isWide: boolean, context: PanelContext) {
+    const { number, title } = issue;
+    return drawCardButton(
+        {
+            key: `issue-${number}`,
+            label: `#${number} ${title}: ${describeLane(issue)}`,
+            content: drawLaneContent(issue, isWide, context),
+        },
+        () => context.choose(showIssue(number)),
+        context,
+    );
 }
 
-/** The numbers of the issues below their bars, to choose one. Those that don't fit are in the queue. */
-function drawLabels(view: View, context: PanelContext) {
+function describeLane({ headline, detail }: IssueView) {
+    return [headline, detail].filter(Boolean).join(" · ");
+}
+
+function drawLaneContent(issue: IssueView, isWide: boolean, context: PanelContext) {
+    const { Box, Text } = context.ui;
+    const { number, title, status, time } = issue;
+    const words = describeLane(issue);
+    const name = (
+        <Text weight="semibold" wrap="truncate-end">
+            #{number} {title}
+        </Text>
+    );
+    if (!isWide) {
+        return (
+            <Box width="100%" flexDirection="column" gap={lineGapOf(context)}>
+                {name}
+                <Text color={ISSUE_LOOKS[status].color} tabular wrap="truncate-end">
+                    {[words, time].filter(Boolean).join(" · ")}
+                </Text>
+                {drawStages(issue, context)}
+            </Box>
+        );
+    }
+    return (
+        <Box width="100%" gap={LANE_GAP_COLUMNS} alignItems="center">
+            <Box
+                width={LANE_TITLE_COLUMNS}
+                flexGrow={1}
+                flexShrink={1}
+                minWidth={0}
+                flexDirection="column"
+            >
+                {name}
+                <Text color={ISSUE_LOOKS[status].color} wrap="truncate-end">
+                    {words}
+                </Text>
+            </Box>
+            <Box width={LANE_STAGES_COLUMNS} flexShrink={1} minWidth={0}>
+                {drawStages(issue, context)}
+            </Box>
+            <Box width={LANE_TIME_COLUMNS} flexShrink={0} justifyContent="flex-end">
+                <Text dimColor tabular>
+                    {time ?? ""}
+                </Text>
+            </Box>
+        </Box>
+    );
+}
+
+/** Below the button of the lane, because a button can't hold another one. */
+function drawLaneTask(task: Task, issue: IssueView, context: PanelContext) {
     const { Box } = context.ui;
-    const selected = findSelected(view.issues, context.choices)?.number;
+    const padding = cardPaddingOf(context);
     return (
-        <Box width="100%" height={1}>
-            {placeOnAxis(listBlocks(view), view).map(({ span: { issue }, skip, width }) => {
-                const label = `#${issue.number}`;
-                const isChosen = issue.number === selected;
-                const fits = (width * context.columns) / FULL_WIDTH > label.length;
-                const choices = {
-                    issue: issue.number,
-                    stage: null,
-                    logPage: 0,
-                    tab: "issue",
-                } as const;
-                return (
-                    <Box key={`label-${issue.number}`} width={`${skip + width}%`} flexShrink={0}>
-                        <Box width={`${Math.round((skip / (skip + width || 1)) * FULL_WIDTH)}%`} />
-                        {fits &&
-                            drawChoice({ key: `run-${label}`, label, isChosen }, choices, context)}
-                    </Box>
-                );
-            })}
+        <Box flexDirection="column" paddingX={padding.x} paddingBottom={padding.y}>
+            {drawActions(task, issue, context)}
         </Box>
     );
 }
 
-function listBlocks({ issues }: View): Block[] {
-    return issues
-        .flatMap((issue) => {
-            const [first] = issue.rounds;
-            const last = issue.rounds.at(-1);
-            return first && last ? [{ issue, start: first.start, end: last.end }] : [];
-        })
-        .toSorted((a, b) => a.start - b.start);
-}
-
-function drawTicks(view: View, { ui: { Box, Text } }: PanelContext) {
-    const ticks = view.ticks.map(({ time, label }) => ({ start: time, end: time, label }));
-    let at = 0;
-    return (
-        <Box width="100%" height={1}>
-            {placeOnAxis(ticks, view).map(({ span: { label }, skip }, index, all) => {
-                at += skip;
-                const next = all[index + 1];
-                // A time takes the room up to the next one.
-                const width = next ? next.skip + 1 : FULL_WIDTH - at;
-                const lead = index === 0 ? skip : 0;
-                return [
-                    lead > 0 && <Box key="lead" width={`${lead}%`} flexShrink={0} />,
-                    <Box key={label} width={`${width}%`} flexShrink={index === 0 ? 0 : 1}>
-                        <Text size="footnote" dimColor tabular wrap="clip">
-                            {label}
-                        </Text>
-                    </Box>,
-                ];
-            })}
-        </Box>
-    );
+function drawStages(issue: IssueView, context: PanelContext) {
+    // An issue has no stages yet while Clarify looks at it.
+    if (issue.steps.length === 0) return null;
+    const segments = issue.steps.map((step) => ({ color: colorOfStep(step, issue), share: 1 }));
+    return drawSegments(segments, context);
 }
