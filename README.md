@@ -79,6 +79,7 @@ One session can do a long queue. It only keeps the queue, and each issue gets an
 - **The run as a bar,** with a piece for each issue: merged, at work, waiting for you or queued.
 - **A lane for each issue** that is being worked on or needs you, with its stages. Click it to see more.
 - **One issue:** its stages with their times and results, and its history. Click a stage to see only that one there. While a stage runs, it also names its pull request, says why the stage runs again if it does, when it pushed last, and how long ago an agent was last active. An agent can be quiet for minutes during a long test run.
+- **The slices of a big issue,** as soon as they are planned: which are merged, with their pull requests, which one is being built, and which come later. The stages and the history are those of the current slice.
 - **What comes next and what is merged.**
 - **What waits for you,** with a link to the place on GitHub, and the reason if a merge is left to you. "Go on with it" writes the command for that issue into the message box, and you send it.
 

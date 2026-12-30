@@ -24,6 +24,7 @@ import { findAttempt, findNewPullRequest, findPullRequest, findPush } from "./pu
 /** @typedef {import("./blueprint.mjs").Stage} Stage */
 /** @typedef {import("./progress.mjs").LogLine} LogLine */
 /** @typedef {import("./progress.mjs").QueuedIssue} QueuedIssue */
+/** @typedef {import("./progress.mjs").Slice} Slice */
 
 /**
  * An issue, or the pull request that takes its place.
@@ -61,6 +62,10 @@ const WATCH_LIST_PATH = /(?:~|[A-Za-z]:)?[\\/][^\s`"'()<>]*factory-watch-list\.m
 const HOME_PREFIX = /^~(?=[\\/])/;
 /** The result of a delivery that only lacks the merge by a human. */
 const READY = "ready";
+/** The stage that cuts a big issue into slices. */
+const PLAN = "plan";
+/** One slice in the report of the planner, such as `1. next: Store the notes`. */
+const SLICE_ENTRY = /^\d+\. [*`]*(merged|next|later)[*`]*:[*`]* +(.+)$/gm;
 const PLUGIN_PREFIX = "factory:";
 const ORCHESTRATOR = "orchestrator";
 
@@ -177,9 +182,19 @@ function describeEnd(input, report, stages) {
     const reason =
         stage.id === DELIVERY && result === READY ? findReason(report, stage.reasons) : undefined;
     const pr = STAGES_WITH_PULL_REQUEST.has(stage.id) ? findPullRequest(report, issue) : undefined;
+    const slices = stage.id === PLAN ? findSlices(report) : undefined;
     return {
         issue,
-        line: { issue: issue.number, stage: stage.id, event: "end", result, reason, agent, pr },
+        line: {
+            issue: issue.number,
+            stage: stage.id,
+            event: "end",
+            result,
+            reason,
+            agent,
+            pr,
+            slices,
+        },
     };
 }
 
@@ -367,6 +382,19 @@ export function findReason(report, words) {
         if (word) return word;
     }
     return undefined;
+}
+
+/**
+ * The slices that a plan cuts its issue into.
+ * @param {string} report
+ * @returns {Slice[] | undefined} Nothing if the issue is one pull request.
+ */
+export function findSlices(report) {
+    const slices = [...report.matchAll(SLICE_ENTRY)].map(([, state, title = ""]) => ({
+        title: title.trim(),
+        isMerged: state === "merged",
+    }));
+    return slices.length > 1 ? slices : undefined;
 }
 
 /**

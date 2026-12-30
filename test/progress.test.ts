@@ -481,6 +481,72 @@ describe("what the human has to do", () => {
     });
 });
 
+describe("an issue in slices", () => {
+    const merged = [queue({ 64: undefined }), start("delivery"), end("delivery", "next slice")];
+
+    test("stays in the queue between two slices, and needs nothing from the human", () => {
+        const lines = log(...merged, queue({ 64: "next slice" }));
+        const view = show(lines);
+        expect(view.summary).toMatchObject({ done: 0, waiting: 0 });
+        expect(view.issues[0]).toMatchObject({
+            status: "queued",
+            headline: "Queued",
+            detail: "One slice merged, the next one follows",
+        });
+        expect(view.issues[0]?.task).toBeUndefined();
+    });
+
+    test("says which slice it is at, and links the ones that are merged", () => {
+        const pr = `${REPOSITORY}/pull/70`;
+        const slices = ["Store", "Show", "Search"].map((title) => ({ title, isMerged: false }));
+        const planned = [
+            queue({ 64: undefined }),
+            start("delivery"),
+            start("plan"),
+            { ...end("plan"), slices },
+            start("implement"),
+        ];
+        expect(show(log(...planned)).row).toBe("#64 Implement, slice 1 of 3, 1 min");
+        expect(show(log(...planned)).issues[0]?.detail).toBe("Slice 1 of 3");
+
+        const ended = { ...end("delivery", "next slice"), pr };
+        // The same end can be recorded twice, and merges only one slice.
+        const between = [...planned, ended, ended];
+        expect(show(log(...between)).issues[0]).toMatchObject({
+            detail: "Slice 2 of 3 is next",
+            slices: [
+                { title: "Store", state: "merged", pr },
+                { title: "Show", state: "current" },
+                { title: "Search", state: "later" },
+            ],
+        });
+
+        const replanned = slices.map((slice, index) => ({ ...slice, isMerged: index === 0 }));
+        const next = [
+            ...between,
+            start("delivery"),
+            start("plan"),
+            { ...end("plan"), slices: replanned },
+        ];
+        expect(show(log(...next)).issues[0]?.slices[0]).toMatchObject({ state: "merged", pr });
+        const done = show(log(...next, end("delivery", "merged"))).issues[0];
+        expect(done?.slices.map(({ state }) => state)).toEqual(["merged", "merged", "merged"]);
+
+        const ready = show(log(...next, end("delivery", "ready"))).issues[0];
+        expect(ready).toMatchObject({ detail: "Slice 2 of 3", task: { isToContinue: true } });
+    });
+
+    test("is at work again with the next slice, and merged after the last one", () => {
+        const next = [...merged, queue({ 64: "next slice" }), start("delivery"), start("triage")];
+        expect(show(log(...next)).issues[0]).toMatchObject({
+            status: "running",
+            headline: "Triage",
+        });
+        const done = [...next, end("delivery", "merged")];
+        expect(show(log(...done)).issues[0]?.status).toBe("finished");
+    });
+});
+
 test("a new run replaces the one that has ended", () => {
     const lines = log(queue({ 64: "merged" }, true), queue({ 70: undefined }));
     expect(show(lines).issues.map(({ number }) => number)).toEqual([70]);

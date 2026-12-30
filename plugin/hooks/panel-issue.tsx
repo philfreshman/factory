@@ -1,6 +1,6 @@
 // Draws one issue: its stages, what goes on now or what the human has to do, and its history.
 
-import type { IssueView, RoundView, Step, Task } from "../types/index.d.ts";
+import type { IssueView, RoundView, SliceView, Step, Task } from "../types/index.d.ts";
 import {
     colorOfStep,
     DELIVER_COMMAND,
@@ -21,6 +21,11 @@ import { numberOfPullRequest } from "./progress.mjs";
 const MIN_STAGE_COLUMNS = 11;
 const STAGE_GAP_COLUMNS = 1;
 const NAME_COLUMNS = 13;
+/** The current slice looks like its issue. */
+const SLICE_LOOKS = {
+    merged: ISSUE_LOOKS.finished,
+    later: ISSUE_LOOKS.queued,
+} as const;
 /** Such as `13:12 – 13:25`. */
 const CLOCK_COLUMNS = 13;
 
@@ -31,6 +36,7 @@ export function drawIssue(issue: IssueView, columns: number, context: PanelConte
     return (
         <Box flexDirection="column" gap={gapOf(context)}>
             {drawIssueHead(issue, context)}
+            {issue.slices.length > 0 && drawSlices(issue, context)}
             {steps.length > 0 &&
                 (isPipeline ? drawPipeline(issue, context) : drawStageList(issue, context))}
             {task ? drawTask(task, issue, context) : drawNow(issue, context)}
@@ -54,6 +60,52 @@ function drawIssueHead(issue: IssueView, context: PanelContext) {
                 <Link href={url} label="Issue ↗" />
                 {pr && <Link href={pr} label={`Pull request #${numberOfPullRequest(pr)} ↗`} />}
             </Box>
+        </Box>
+    );
+}
+
+/** What a big issue is cut into. The stages below are the ones of the current slice. */
+function drawSlices({ slices, status }: IssueView, context: PanelContext) {
+    const { Box, Text } = context.ui;
+    const merged = slices.filter(({ state }) => state === "merged").length;
+    return (
+        <Box flexDirection="column" gap={lineGapOf(context)}>
+            <Box gap="sm">
+                {drawTitle("Slices", context)}
+                <Text dimColor tabular>
+                    {`${merged} of ${slices.length} merged`}
+                </Text>
+            </Box>
+            {slices.map((slice, index) => drawSlice(slice, index + 1, status, context))}
+        </Box>
+    );
+}
+
+function drawSlice(
+    { title, state, pr }: SliceView,
+    number: number,
+    status: IssueView["status"],
+    { ui: { Box, Link, Text } }: PanelContext,
+) {
+    const isCurrent = state === "current";
+    const { symbol, color } = isCurrent ? ISSUE_LOOKS[status] : SLICE_LOOKS[state];
+    return (
+        <Box key={`slice-${number}`} width="100%" gap={1}>
+            <Text color={color}>{symbol}</Text>
+            <Box flexGrow={1} flexShrink={1} minWidth={0}>
+                <Text
+                    weight={isCurrent ? "semibold" : "regular"}
+                    dimColor={state === "later"}
+                    wrap="truncate-end"
+                >
+                    {`${number}. ${title}`}
+                </Text>
+            </Box>
+            {pr && (
+                <Box flexShrink={0}>
+                    <Link href={pr} label={`#${numberOfPullRequest(pr)} ↗`} />
+                </Box>
+            )}
         </Box>
     );
 }
