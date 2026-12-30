@@ -1,6 +1,7 @@
 // Shows how the run of the factory in this session stands: a row above the message box, and a panel with
 // every issue and its stages, which `/factory-progress` opens too. It is a mod, an addition to the
-// interface of Claude Code. It reads what `record-progress` wrote down, and asks nothing of Claude.
+// interface of Claude Code. It reads what `record-progress` wrote down, and asks nothing of Claude. It also
+// hands the tokens of each agent to `record-progress`, because Claude Code tells them only to a mod.
 
 import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register } from "claude-code";
@@ -9,12 +10,14 @@ import { readStages, type Stage } from "./blueprint.mjs";
 import type { PanelContext } from "./panel-parts.tsx";
 import { drawGlance, drawPanel } from "./panel.tsx";
 import { createView, followRun, isAtWork, readLines, type RunProgress } from "./progress.mjs";
+import { findWorker, type TurnUsage } from "./usage.mjs";
 
 const PANEL = "factory-progress";
 const PANEL_TITLE = "Factory";
 // Not `/factory:progress`: only a skill can have that name, and it would wait until Claude is done.
 const COMMAND = "factory-progress";
 const POLL_MS = 3000;
+const RECORD_TIMEOUT_MS = 10_000;
 const WORKER_TYPE = /^factory:/;
 const AT_WORK = new Set(["pending", "running", "waiting"]);
 
@@ -79,6 +82,14 @@ export const register: Register = (on) => {
         };
     });
 
+    on("turn.complete", async ($, e, next) => {
+        // Looked up first, while the agent is sure to be in the list.
+        const worker = e.agentId && e.usage && (await findWorkerOf($, e.agentId));
+        const result = await next(e);
+        if (worker && e.usage) await recordUsage($, worker, e.usage);
+        return result;
+    });
+
     on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
         const current = await read($, view);
         const row = current?.row;
@@ -113,6 +124,40 @@ export const register: Register = (on) => {
         return placement === "widget" ? drawGlance(current, context) : drawPanel(current, context);
     });
 };
+
+async function findWorkerOf($: EngineInterface, agent: string) {
+    try {
+        return findWorker(await $.agent.list(), agent);
+    } catch {
+        // Without it the logbook has no tokens for this turn. The run matters more.
+        return undefined;
+    }
+}
+
+/** A mod can't add to a file, only replace it, so the script that writes the logbook does it. */
+async function recordUsage(
+    $: EngineInterface,
+    worker: { id: string; type: string },
+    usage: TurnUsage,
+): Promise<void> {
+    try {
+        const { transcriptPath } = await $.session.info();
+        const input = {
+            hook_event_name: "turn.complete",
+            session_id: await $.session.id(),
+            transcript_path: transcriptPath,
+            agent_id: worker.id,
+            agent_type: worker.type,
+            usage,
+        };
+        await $.process.run(["node", `${$.plugin.root}/hooks/record-progress.mjs`], {
+            stdin: JSON.stringify(input),
+            timeoutMs: RECORD_TIMEOUT_MS,
+        });
+    } catch {
+        // The same: a turn never fails because of the logbook.
+    }
+}
 
 async function openPanel($: EngineInterface) {
     await update($, choices, (before) => ({ ...before, tab: "run" as const }));

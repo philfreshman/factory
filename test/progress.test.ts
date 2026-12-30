@@ -53,6 +53,16 @@ const statesOf = (lines: LogLine[], session = {}) =>
         (show(lines, session).issues[0]?.steps ?? []).map(({ name, state }) => [name, state]),
     );
 
+test("the tokens of a turn change nothing about how the run stands", () => {
+    const lines = log(start("delivery"), start("implement"), end("implement", "pushed"));
+    const tokens = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
+    const time = new Date(START + 9 * MINUTE).toISOString();
+    const usage = { time, event: "usage" as const, issue: 64, stage: "implement", tokens };
+    expect(followRun([...lines, usage], stages, REPOSITORY)).toEqual(
+        followRun(lines, stages, REPOSITORY),
+    );
+});
+
 describe("the row", () => {
     test("names the issue, its stage, the time in it and what is queued", () => {
         const lines = log(

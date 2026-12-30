@@ -195,6 +195,53 @@ describe("a stage", () => {
     });
 });
 
+describe("the tokens of a turn", () => {
+    const USAGE = {
+        model: "claude-opus-5-6",
+        input_tokens: 12,
+        output_tokens: 3400,
+        cache_read_input_tokens: 560_000,
+        cache_creation_input_tokens: 78_000,
+    };
+    const TOKENS = { input: 12, output: 3400, cacheRead: 560_000, cacheWrite: 78_000 };
+    const endTurn = (agent_id: string, worker: string, usage?: object) =>
+        send({
+            hook_event_name: "turn.complete",
+            agent_id,
+            agent_type: `factory:${worker}`,
+            usage,
+        });
+
+    test("are recorded for the stage of the agent, also after its end", () => {
+        writePrompt("a1", ISSUE_LINE);
+        writePrompt("a2", ISSUE_LINE);
+        callTool("Agent", { subagent_type: "factory:orchestrator", prompt: ISSUE_LINE });
+        callTool("Agent", { subagent_type: "factory:reviewer", prompt: ISSUE_LINE }, ORCHESTRATOR);
+        stop("a2", "reviewer", "**Verdict:** `approved`");
+        endTurn("a2", "reviewer", USAGE);
+        endTurn("a1", "orchestrator", { ...USAGE, ephemeral_1h_input_tokens: 8000 });
+        const line = { issue: 64, event: "usage", model: "claude-opus-5-6" };
+        expect(readLog().slice(-2)).toEqual([
+            { ...line, stage: "review", agent: "a2", tokens: TOKENS },
+            {
+                ...line,
+                stage: "delivery",
+                agent: "a1",
+                tokens: { ...TOKENS, cacheWrite1h: 8000 },
+            },
+        ]);
+    });
+
+    test("are left out if Claude Code counted none, or the agent has no stage", () => {
+        writePrompt("a2", ISSUE_LINE);
+        callTool("Agent", { subagent_type: "factory:reviewer", prompt: ISSUE_LINE }, ORCHESTRATOR);
+        endTurn("a2", "reviewer");
+        endTurn("a2", "planner", USAGE);
+        endTurn("a3", "reviewer", USAGE);
+        expect(readLog()).toHaveLength(1);
+    });
+});
+
 describe("work within a stage", () => {
     const IMPLEMENTER = { agent_id: "a2", agent_type: "factory:implementer" };
     const PULL_REQUEST = "https://github.com/owner/repo/pull/146";

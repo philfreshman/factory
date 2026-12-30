@@ -407,6 +407,45 @@ test("the small form shows the run at a glance", async ($, on) => {
     await panel.unmount();
 });
 
+test("the tokens of a turn go to the logbook under the worker that they belong to", async ($, on) => {
+    const { session } = mockSession(on, START_LINES + IMPLEMENT_LINE);
+    session.agents = [
+        { id: "a2", type: "factory:implementer", status: "running" },
+        { id: "a3", type: "Explore", status: "running", parentId: "a2" },
+        { id: "b1", type: "Explore", status: "running" },
+    ] as never;
+    const recorded: unknown[] = [];
+    on("process.run", (_, e) => {
+        recorded.push(JSON.parse(e.init?.stdin ?? ""));
+        return { value: { exitCode: 0, stdout: "", stderr: "" } } as never;
+    });
+    on("turn.complete", () => ({ text: "" }));
+    const usage = {
+        model: "claude-opus-5-6",
+        input_tokens: 1,
+        output_tokens: 2,
+        cache_read_input_tokens: 3,
+        cache_creation_input_tokens: 4,
+    };
+    const turn = { turnId: "t", reason: "answer", answer: "", durationMs: 0, isAborted: false };
+    const end = (rest: object) => $.turn.complete({ ...turn, ...rest } as never);
+    await end({ agentId: "a3", usage });
+    // Nothing was counted, it isn't the factory's, or it is the session itself.
+    await end({ agentId: "a2" });
+    await end({ agentId: "b1", usage });
+    await end({ usage });
+    expect(recorded).toEqual([
+        {
+            hook_event_name: "turn.complete",
+            session_id: SESSION,
+            transcript_path: TRANSCRIPT,
+            agent_id: "a2",
+            agent_type: "factory:implementer",
+            usage,
+        },
+    ]);
+});
+
 test("the command opens the panel, also without a run", async ($, on) => {
     const { session } = mockSession(on, "");
     await $.session.start(DESKTOP);
