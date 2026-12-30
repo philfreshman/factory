@@ -287,14 +287,37 @@ describe("work within a stage", () => {
         expect(withWork?.headline).toBe("Review");
     });
 
-    test("belongs to the round it was done in", () => {
+    test("shows the pull request in the later stages too, and a push only in its own round", () => {
         const round = [...running, push(2), opened, end("implement", "pushed")];
         expect(activityOf(log(...round))).toBeUndefined();
-        const next = [...round, start("review"), end("review", "changes"), start("implement")];
-        expect(activityOf(log(...next))).toBeUndefined();
+        const review = [...round, start("review")];
+        expect(activityOf(log(...review))).toBe("PR #153 open");
+        const next = [...review, end("review", "changes"), start("implement")];
+        expect(activityOf(log(...next))).toBe("PR #153 open");
         // The hook writes on its own, so the line of a push can come after the next start.
-        expect(activityOf(log(...next, push(2)))).toBeUndefined();
+        expect(activityOf(log(...next, push(2)))).toBe("PR #153 open");
         expect(activityOf(log(...next, push(8)))).toBe("PR #153 open, last push 18:08");
+    });
+
+    test("shows a pull request that only the report of its stage names", () => {
+        const reported = { ...end("implement", "pushed"), pr };
+        expect(activityOf(log(...running, reported, start("review")))).toBe("PR #153 open");
+    });
+
+    test("doesn't call a pull request open that the human may have merged since", () => {
+        const ended = [...running, opened, { ...end("delivery", "partly merged"), pr }];
+        for (const again of [start("delivery"), { ...start("delivery"), agent: "a1" }]) {
+            const lines = log(...ended, again, start("implement"));
+            expect(activityOf(lines)).toBeUndefined();
+            expect(activityOf([...lines, ...log(push(9))])).toBe("Last push 18:09");
+            expect(show(lines).issues[0]?.pr).toBe(pr);
+        }
+    });
+
+    test("keeps the pull request open while its orchestrator waits for checks", () => {
+        const waiting = [...running, opened, end("delivery")];
+        const again = { ...start("delivery"), agent: "a1" };
+        expect(activityOf(log(...waiting, again, start("land")))).toBe("PR #153 open");
     });
 
     test("tells when an agent was last active, without calling it stuck", () => {

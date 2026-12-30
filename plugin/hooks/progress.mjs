@@ -60,7 +60,8 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {string} [stage] The id of the stage it is at, or was at last.
  * @property {number} since When that stage started or ended, in milliseconds.
  * @property {Record<string, Visit>} visits By the id of the stage.
- * @property {{ hasOpened?: boolean, pushedAt?: number }} work What its stage published in this round.
+ * @property {boolean} hasOpenPullRequest Whether `pr` is known to be open. It can be from an earlier delivery.
+ * @property {number} [pushedAt] The last push in this round of its stage, in milliseconds.
  * @property {Round[]} history What it went through, except for the delivery as a whole.
  */
 
@@ -173,7 +174,7 @@ export function followRun(lines, stages, repositoryUrl) {
             if (line.stage === DELIVERY) followDelivery(run, issue, line, time, innerStages);
             else followStage(issue, line, line.stage, time, innerStages);
             if (!innerStages.has(line.stage)) followOuterRound(run, line, line.stage, time);
-            if (line.pr) issue.pr = line.pr;
+            if (line.pr) Object.assign(issue, { pr: line.pr, hasOpenPullRequest: true });
         }
     }
     return run;
@@ -272,6 +273,8 @@ function followDelivery(run, issue, { event, result, reason, agent }, time, inne
         }
     }
     run.stage = undefined;
+    // After a result, the human may have merged or closed it.
+    if (issue.status !== "running") issue.hasOpenPullRequest = false;
     if (!agent) {
         const history = issue.history.filter(({ stage }) => !innerStages.has(stage));
         Object.assign(issue, { visits: {}, history, stage: undefined, since: time });
@@ -307,7 +310,8 @@ function followStage(issue, { event, result }, stage, time, innerStages) {
         if (before && other !== DELIVERY) endVisit(before, time);
     }
     visit(issue, stage, time, isNewRound);
-    Object.assign(issue, { stage, since: time, status: "running", result: undefined, work: {} });
+    Object.assign(issue, { stage, since: time, status: "running" });
+    Object.assign(issue, { result: undefined, pushedAt: undefined });
 }
 
 /**
@@ -317,13 +321,10 @@ function followStage(issue, { event, result }, stage, time, innerStages) {
 function followWork(run, { issue: number, pr, pushedAt }) {
     const issue = run.issues.find((other) => other.number === number);
     if (!issue) return;
-    if (pr) {
-        issue.pr = pr;
-        issue.work.hasOpened = true;
-    }
+    if (pr) Object.assign(issue, { pr, hasOpenPullRequest: true });
     const time = Date.parse(pushedAt ?? "");
     // The hook writes on its own, so the next stage may have started before this line.
-    if (time >= issue.since) issue.work.pushedAt = time;
+    if (time >= issue.since) issue.pushedAt = time;
 }
 
 /**
@@ -392,7 +393,7 @@ function newIssue(number, url) {
         status: "queued",
         since: 0,
         visits: {},
-        work: {},
+        hasOpenPullRequest: false,
         history: [],
     };
 }
@@ -796,10 +797,9 @@ function describeActivity(issue, { utcOffset }, { now, isAlive, lastActive }) {
  * @param {IssueProgress} issue
  * @param {number} utcOffset
  */
-function describeWork({ pr, work: { hasOpened, pushedAt } }, utcOffset) {
-    if (!hasOpened && !pushedAt) return undefined;
-    const opened = pr && `PR #${PULL_REQUEST_NUMBER.exec(pr)?.[0]} open`;
-    if (!pushedAt) return opened;
+function describeWork({ pr, hasOpenPullRequest, pushedAt }, utcOffset) {
+    const opened = hasOpenPullRequest && pr && `PR #${PULL_REQUEST_NUMBER.exec(pr)?.[0]} open`;
+    if (!pushedAt) return opened || undefined;
     const clock = formatClock(pushedAt, utcOffset);
     return opened ? `${opened}, last push ${clock}` : `Last push ${clock}`;
 }

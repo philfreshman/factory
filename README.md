@@ -76,7 +76,7 @@ One session can do a long queue. It only keeps the queue, and each issue gets an
 
 - **The run on one time axis,** in the colors of the stages. Point at a part to read what it was.
 - **The queue:** what needs you, what runs now, what comes next and what is done.
-- **One issue:** a lane for each stage with its rounds, and a logbook. Click a stage to see only that one there. While a stage runs, it also says which pull request is open, when the last push was, and how long ago an agent was last active. An agent can be quiet for minutes during a long test run.
+- **One issue:** a lane for each stage with its rounds, and a logbook. Click a stage to see only that one there. While a stage runs, it also says which pull request is open, when the stage pushed last, and how long ago an agent was last active. An agent can be quiet for minutes during a long test run.
 - **What waits for you,** with a link to the place on GitHub, and the reason if a merge is left to you. "Go on with it" writes the command for that issue into the message box, and you send it.
 
 "Expand" gives it the whole window, with the queue beside the issue. It all comes from a logbook that a hook keeps on your computer in `~/.claude/factory/runs/`. It holds the titles and links of the issues, the stages and their results, the pull requests and the times of pushes, but no reports.
