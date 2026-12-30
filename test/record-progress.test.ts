@@ -141,7 +141,19 @@ describe("a stage", () => {
             ],
         });
         stop("a2", "planner", steps);
+        expect(readLog().at(-1)).toMatchObject({ slices: [] });
+        stop("a2", "planner", "The plan is handed back, with two steps.");
         expect(readLog().at(-1)).not.toHaveProperty("slices");
+    });
+
+    test("records whether more of the issue is left after a merge by a human", () => {
+        writePrompt("a1", ISSUE_LINE);
+        callTool("Agent", { subagent_type: "factory:orchestrator", prompt: ISSUE_LINE });
+        const report = "- **Result:** `ready`\n- **Reason:** `deploys`\n- **Left:**";
+        stop("a1", "orchestrator", `${report}\n  - Search the notes\n- **Changed:** a list`);
+        expect(readLog().at(-1)).toMatchObject({ result: "ready", isMoreLeft: true });
+        stop("a1", "orchestrator", `${report} "nothing"\n- **Changed:** a list`);
+        expect(readLog().at(-1)).toMatchObject({ result: "ready", isMoreLeft: false });
     });
 
     test("records why a human merges", () => {

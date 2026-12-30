@@ -49,7 +49,7 @@ Hand back:
 
 - **Result:** `merged` if nothing of the issue is left, `next slice` if this pull request is merged and more of the issue can start without the human, `partly merged` if it is merged and all the rest waits for the human, `ready` if the pull request only waits for a human to merge it, or `waiting`, with the URL of the pull request.
 - **Reason:** only with `ready`, the one that Land gave: `deploys`, `project rule` or `needs approval`. A hook shows it to the human.
-- **Left:** the slices that aren't merged yet, one line each, or "nothing".
+- **Left:** what is left of the issue once this pull request is merged, one line for each slice, or "nothing". A hook reads whether there is something.
 - **Changed:** what is different now, in one or two sentences.
 - **For the human:** each open question or task with its link, or "nothing".
 - **To check by hand:** what no stage could verify, or "nothing".

@@ -572,6 +572,40 @@ describe("an issue in slices", () => {
         ]);
     });
 
+    test("follows the notes when they correct a result", () => {
+        const slices = ["Store", "Show"].map((title) => ({ title, isMerged: false }));
+        const planned = [
+            queue({ 64: undefined }),
+            start("delivery"),
+            start("plan"),
+            { ...end("plan"), slices },
+        ];
+        const statesAfter = (reported: string, noted: string) =>
+            show(
+                log(...planned, end("delivery", reported), queue({ 64: noted })),
+            ).issues[0]?.slices.map(({ state }) => state);
+        expect(statesAfter("next slice", "waiting")).toEqual(["current", "later"]);
+        expect(statesAfter("merged", "waiting")).toEqual(["current", "later"]);
+        expect(statesAfter("ready", "next slice")).toEqual(["merged", "current"]);
+        expect(statesAfter("ready", "merged")).toEqual(["merged", "merged"]);
+        expect(statesAfter("next slice", "next slice")).toEqual(["merged", "current"]);
+    });
+
+    test("forgets the slices when a new plan has none", () => {
+        const slices = ["Store", "Show"].map((title) => ({ title, isMerged: false }));
+        const lines = [start("delivery"), start("plan"), { ...end("plan"), slices }];
+        expect(show(log(...lines, end("plan"))).issues[0]?.slices).toHaveLength(2);
+        expect(show(log(...lines, { ...end("plan"), slices: [] })).issues[0]?.slices).toEqual([]);
+    });
+
+    test("offers to go on after a merge by the human if more is left without a plan", () => {
+        const ready = (isMoreLeft: boolean) =>
+            show(log(start("delivery"), { ...end("delivery", "ready"), isMoreLeft })).issues[0]
+                ?.task;
+        expect(ready(true)).toMatchObject({ isToContinue: true });
+        expect(ready(false)).toMatchObject({ isToContinue: false });
+    });
+
     test("is at work again with the next slice, and merged after the last one", () => {
         const next = [...merged, queue({ 64: "next slice" }), start("delivery"), start("triage")];
         expect(show(log(...next)).issues[0]).toMatchObject({
