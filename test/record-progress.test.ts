@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import type { LogLine } from "../plugin/hooks/progress.mjs";
 import { findResult, formatTime, readNotes } from "../plugin/hooks/record-progress.mjs";
 
 const HOOK = fileURLToPath(new URL("../plugin/hooks/record-progress.mjs", import.meta.url));
@@ -49,8 +50,14 @@ function writePrompt(agent: string, content: string): void {
     writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
 }
 
+/** As a script does it, which no hook sees. The transcript of the session is in the same folder. */
+function writeNotesUnseen(notes: string, folder = join(home, "memory")): void {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "factory-run.md"), notes);
+}
+
 function writeNotes(notes: string): void {
-    writeFileSync(join(home, "factory-run.md"), notes);
+    writeNotesUnseen(notes, home);
     const tool_input = { file_path: "./factory-run.md" };
     send({ hook_event_name: "PostToolUse", tool_name: "Write", tool_input, cwd: home });
 }
@@ -167,8 +174,101 @@ test("records the queue from the notes of the coordinator", () => {
                 { number: 64, title: "Manage [old] images", url: ISSUE, result: "partly merged" },
                 { number: 65, title: "Add", url: "https://github.com/owner/repo/issues/65" },
             ],
+            notes: join(home, "factory-run.md"),
         },
     ]);
+});
+
+describe("notes that were changed without Write or Edit", () => {
+    const entry = (number: number, result = "") =>
+        `1. [#${number} Title](https://github.com/owner/repo/issues/${number})${result}`;
+    const notesOf = (state: string, ...entries: string[]) =>
+        `State: ${state}\n\n${entries.join("\n")}`;
+    const startDelivery = (prompt = ISSUE_LINE) =>
+        callTool("Agent", { subagent_type: "factory:orchestrator", prompt });
+    const endTurn = () => send({ hook_event_name: "Stop" });
+    const readQueues = () =>
+        readLog().flatMap((line) => {
+            const { event, isEnded, issues = [] } = line as LogLine;
+            if (event !== "queue") return [];
+            return [{ isEnded, issues: issues.map(({ number, result }) => [number, result]) }];
+        });
+
+    test("are read before the next stage starts, with the issues that wait", () => {
+        writeNotesUnseen(notesOf("running", entry(64), entry(70), entry(71)));
+        startDelivery();
+        expect(readLog()).toMatchObject([
+            { event: "queue", issues: [{ number: 64 }, { number: 70 }, { number: 71 }] },
+            { event: "start", issue: 64, stage: "delivery" },
+        ]);
+    });
+
+    test("are read when a stage ends and when Claude stops, but only recorded if they are new", () => {
+        writePrompt("a1", ISSUE_LINE);
+        writeNotesUnseen(notesOf("running", entry(64)));
+        startDelivery();
+        stop("a1", "orchestrator", "**Result:** `merged`");
+        endTurn();
+        writeNotesUnseen(notesOf("running", entry(64, ": merged"), entry(70)));
+        endTurn();
+        endTurn();
+        writeNotesUnseen(notesOf("ended", entry(64, ": merged"), entry(70, ": waiting")));
+        endTurn();
+        expect(readQueues()).toEqual([
+            { isEnded: false, issues: [[64, undefined]] },
+            {
+                isEnded: false,
+                issues: [
+                    [64, "merged"],
+                    [70, undefined],
+                ],
+            },
+            {
+                isEnded: true,
+                issues: [
+                    [64, "merged"],
+                    [70, "waiting"],
+                ],
+            },
+        ]);
+    });
+
+    test("are found beside the watch list that the prompt names", () => {
+        writeNotesUnseen(notesOf("running", entry(64), entry(70)), join(home, "elsewhere"));
+        startDelivery(
+            `${ISSUE_LINE}\n\nWatch list: \`~/elsewhere/factory-watch-list.md\` (new and/or empty)`,
+        );
+        expect(readQueues()).toHaveLength(1);
+    });
+
+    test("are found where Write put them before", () => {
+        writeNotes(notesOf("running", entry(64)));
+        writeNotesUnseen(notesOf("running", entry(64), entry(70)), home);
+        startDelivery();
+        expect(readQueues()).toHaveLength(2);
+    });
+
+    test.each([
+        ["of a run that ended before this one", notesOf("ended", entry(64, ": waiting"))],
+        ["of a run with other issues", notesOf("running", entry(80))],
+        [
+            "of another repository",
+            notesOf("running", "1. [#64 Title](https://github.com/owner/other/issues/64)"),
+        ],
+    ])("don't count if they are %s", (_name, notes) => {
+        writeNotesUnseen(notes);
+        startDelivery();
+        endTurn();
+        expect(readLog()).toEqual([{ issue: 64, stage: "delivery", event: "start" }]);
+    });
+
+    test("don't count if another session goes on after this one has ended", () => {
+        writeNotes(notesOf("running", entry(64)));
+        writeNotes(notesOf("ended", entry(64, ": waiting")));
+        writeNotesUnseen(notesOf("running", entry(64)), home);
+        endTurn();
+        expect(readQueues()).toHaveLength(2);
+    });
 });
 
 test("knows when the notes call the run ended", () => {

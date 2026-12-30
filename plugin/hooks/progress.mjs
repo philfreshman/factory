@@ -28,6 +28,7 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {string} [pr]
  * @property {boolean} [isEnded]
  * @property {QueuedIssue[]} [issues]
+ * @property {string} [notes] The path of the notes, for the hook to find them again.
  */
 
 /**
