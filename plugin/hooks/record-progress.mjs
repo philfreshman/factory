@@ -6,7 +6,6 @@
 import {
     appendFileSync,
     closeSync,
-    existsSync,
     mkdirSync,
     openSync,
     readdirSync,
@@ -184,6 +183,20 @@ function readQueue(notes, stages) {
 }
 
 /**
+ * Notes that are missing or can't be read must not keep the event itself out of the logbook.
+ * @param {string} notes The path of the file.
+ * @param {Stage[]} stages
+ * @returns {Entry | undefined}
+ */
+function tryReadQueue(notes, stages) {
+    try {
+        return readQueue(notes, stages);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * The queue as the notes have it now, if the logbook doesn't know it yet. The coordinator can also change
  * them with a command, which no hook recognizes for certain, so every other event looks at them again.
  * @param {HookInput} input
@@ -196,8 +209,7 @@ function describeMissedQueue(input, stages, log, entry) {
     const lines = readLog(log);
     const last = lines.findLast(({ event }) => event === "queue");
     const found = listNotes(input, last?.notes)
-        .filter((path) => existsSync(path))
-        .map((path) => readQueue(path, stages))
+        .flatMap((path) => tryReadQueue(path, stages) ?? [])
         .find(
             ({ issue, line }) =>
                 issue &&

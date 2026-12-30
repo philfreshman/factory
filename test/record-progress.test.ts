@@ -295,6 +295,13 @@ describe("notes that were changed without Write or Edit", () => {
             },
         ]);
     });
+
+    test("don't keep a stage from being recorded if they can't be read", () => {
+        // Reading a folder fails for every user, also for one who may read all files.
+        mkdirSync(join(home, "memory", "factory-run.md"), { recursive: true });
+        startDelivery();
+        expect(readLog()).toEqual([{ issue: 64, stage: "delivery", event: "start" }]);
+    });
 });
 
 test("knows when the notes call the run ended", () => {
