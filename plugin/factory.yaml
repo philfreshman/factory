@@ -180,7 +180,7 @@ transitions:
 
   - from: delivery
     to: delivery
-    when: The result is `next slice`, and the same issue goes on. Or fewer than five issues were implemented since the last batch refine, and the queue holds one that may start. Once the maximum is reached, only refinement issues may.
+    when: The result is `next slice`, and the same issue goes on. Or fewer than five issues were implemented since the last batch refine, and the queue holds one that may start. Once the maximum is reached, only refinement issues may, and issues that were already counted.
 
   - from: delivery
     to: batch-recap
@@ -196,7 +196,7 @@ transitions:
 
   - from: batch-refine
     to: delivery
-    when: The queue holds an issue that may start. Refinement issues come first, and once the maximum is reached, only they may.
+    when: The queue holds an issue that may start. Refinement issues come first, and once the maximum is reached, only they may, and issues that were already counted.
 
   - from: batch-refine
     to: end

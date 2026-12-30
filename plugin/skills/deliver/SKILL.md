@@ -45,13 +45,13 @@ One issue at a time, because each one starts from the base branch with the ones 
 1. **Start an orchestrator:** a new subagent `factory:orchestrator` for each issue. The first line of its prompt is `Issue: <url>`, as in Clarify. Give it also the path of the watch list, which only you can see. `${CLAUDE_PLUGIN_ROOT}/skills/refine/watch-list.md` says where it is.
 2. **Check its report** against the `outputs` of Delivery, and the result against GitHub: `gh pr view <number> --json state,mergedAt`. An orchestrator that waits for checks in the background can look finished: a notice that it has not reported yet, or that it still has work of its own, means that you wait for the next one. Never let two work on one issue. If it has ended for certain without a report, start a new one for the same issue, once. If that one stops too, set `factory:needs-human` with a comment that says how far it got.
 3. **Tell the human** the result in one line. If something waits for them, also send a notification if you have a tool for it, such as PushNotification. Don't wait for the answer.
-4. **Update the notes.** `merged`, `partly merged` and `ready` count as implemented. `next slice` doesn't count yet: the issue keeps its place, and a new orchestrator takes its next slice right away. If GitHub shows no newly merged pull request for it, treat the result as `waiting` instead, so that the loop can't go round without progress. Write down the slices that are left, also with `ready`. Put the refinement issues that the orchestrator opened aside until the next batch refine, except those that wait for the human.
-5. **Take the transition** whose `when` fits. Once the maximum is reached, only refinement issues may still start.
+4. **Update the notes.** `merged`, `partly merged` and `ready` count as implemented, but each issue only once: if it comes back for its other slices, it doesn't count again. Write down which issues are counted. `next slice` doesn't count yet: the issue keeps its place, and a new orchestrator takes its next slice right away. If GitHub shows no newly merged pull request for it, treat the result as `waiting` instead, so that the loop can't go round without progress. Write down the slices that are left, also with `ready`. Put the refinement issues that the orchestrator opened aside until the next batch refine, except those that wait for the human.
+5. **Take the transition** whose `when` fits. Once the maximum is reached, only refinement issues may still start, and issues that were already counted.
 
 Before you take the way to the end:
 
 - Put the refinement issues that you set aside into the queue.
-- Look once more at the issues that wait for the human. If there is an answer that counts since then, or the human has merged a slice and others are left, put the issue back, unless the maximum is reached.
+- Look once more at the issues that wait for the human. If there is an answer that counts since then, or the human has merged a slice and others are left, put the issue back, unless the maximum is reached and the issue isn't counted yet.
 
 If the same fault stopped three issues in a row, such as a login that has expired or a base branch that is red, end the run and say so: the next ones would meet it too. Waiting for a human to merge or to answer is no fault.
 
