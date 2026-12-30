@@ -19,10 +19,11 @@ import { DELIVERY } from "./blueprint.mjs";
 /**
  * One line of the logbook. A `queue` line holds the notes of the coordinator. A `start` with an `agent`
  * continues that worker instead of starting a new one. A `push` and a `pull-request` have no stage: they
- * belong to the one that runs.
+ * belong to the one that runs. A `usage` is one turn of the stage's worker, which can have several. The
+ * panel doesn't show it.
  * @typedef {object} LogLine
  * @property {string} time
- * @property {"start" | "end" | "queue" | "push" | "pull-request"} event
+ * @property {"start" | "end" | "queue" | "push" | "pull-request" | "usage"} event
  * @property {number} [issue]
  * @property {string} [stage]
  * @property {string} [result]
@@ -35,6 +36,8 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {boolean} [isEnded]
  * @property {QueuedIssue[]} [issues]
  * @property {string} [notes] The path of the notes, for the hook to find them again.
+ * @property {string} [model] The one that answered last in the turn.
+ * @property {import("./usage.mjs").Tokens} [tokens]
  */
 
 /**
@@ -166,6 +169,8 @@ export function followRun(lines, stages, repositoryUrl) {
     /** @type {Map<number, string | undefined>} The results as the notes had them before. */
     const noted = new Map();
     for (const line of lines) {
+        // It can arrive after the end of its stage, and changes nothing about how the run stands.
+        if (line.event === "usage") continue;
         const time = Date.parse(line.time);
         run.start ||= time;
         run.lastEvent = time;

@@ -1,6 +1,7 @@
 // Writes down what happens in a run of the factory: which stage starts for which issue, how it ends, what
-// its agent pushed meanwhile, and how the queue looks. Claude Code runs it by itself, so no agent has to
-// remember to report. It adds lines to `~/.claude/factory/runs/<owner>/<repo>/<session>.jsonl`, one file
+// its agent pushed meanwhile, what it used, and how the queue looks. Claude Code runs it by itself, so no
+// agent has to remember to report. Only the tokens come from the mod `show-progress`, because Claude Code
+// gives them to no hook, and the output in a transcript is a placeholder. It adds lines to `~/.claude/factory/runs/<owner>/<repo>/<session>.jsonl`, one file
 // for each run, which the mod `show-progress` reads. It never stops a run: whatever goes wrong here is
 // ignored.
 
@@ -20,6 +21,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DELIVERY, readStages } from "./blueprint.mjs";
 import { findAttempt, findNewPullRequest, findPullRequest, findPush } from "./published-work.mjs";
+import { readTokens } from "./usage.mjs";
 
 /** @typedef {import("./blueprint.mjs").Stage} Stage */
 /** @typedef {import("./progress.mjs").LogLine} LogLine */
@@ -37,7 +39,7 @@ import { findAttempt, findNewPullRequest, findPullRequest, findPush } from "./pu
  */
 
 /**
- * What Claude Code hands to a hook, as far as it matters here.
+ * What Claude Code hands to a hook, or the mod in its place, as far as it matters here.
  * @typedef {object} HookInput
  * @property {string} session_id
  * @property {string} transcript_path
@@ -51,6 +53,7 @@ import { findAttempt, findNewPullRequest, findPullRequest, findPush } from "./pu
  * @property {Record<string, unknown>} [tool_input]
  * @property {unknown} [tool_response]
  * @property {string} [error] What a command printed that ended red.
+ * @property {import("./usage.mjs").TurnUsage} [usage] Only from the mod.
  */
 
 /** The coordinator keeps the queue in this file. The skill `deliver` says how it is written. */
@@ -84,6 +87,8 @@ const ISSUE_LINE_IN_JSON = new RegExp(String.raw`(?:"|\\n)Issue: (${ISSUE_URL})`
 const QUEUE_ENTRY = new RegExp(String.raw`^\d+\. \[#\d+ (.*)\]\((${ISSUE_URL})\)(?::\s*(.*))?$`);
 const RUN_STATE = /^State: *(running|ended)\b/m;
 const COMMAND_TOOL = "Bash";
+/** The mod sends this one, by the name that the event has there. */
+const TURN_END = "turn.complete";
 /** A prompt stands at the start of a transcript, which can grow to many megabytes. */
 const TRANSCRIPT_HEAD_BYTES = 1024 * 1024;
 
@@ -97,6 +102,7 @@ export function describeEvent(input) {
     if (input.tool_name === COMMAND_TOOL) return describeCommand(input);
     const blueprint = new URL("../factory.yaml", import.meta.url);
     const stages = readStages(readFileSync(blueprint, "utf8"));
+    if (input.hook_event_name === TURN_END) return describeUsage(input, stages);
     const entry = describeStep(input, stages);
     const missed =
         entry?.line.event === "queue" ? undefined : describeMissedQueue(input, stages, entry);
@@ -168,20 +174,10 @@ function describeReturn(input) {
  * @returns {Entry | undefined}
  */
 function describeEnd(input, report, stages) {
-    const { agent_id: agent, agent_type: type } = input;
-    const candidates = stages.filter((stage) => isNamed(type, stage.worker));
-    if (candidates.length === 0) return undefined;
-    const issue = issueOfAgent(input, agent);
-    if (!issue) return undefined;
-    // Triage works in two stages, so the one that started last for this issue is meant.
-    const start = readLog(logPath(issue, input.session_id)).findLast(
-        (line) =>
-            line.event === "start" &&
-            line.issue === issue.number &&
-            candidates.some(({ id }) => id === line.stage),
-    );
-    const stage = candidates.find(({ id }) => id === start?.stage);
-    if (!stage) return undefined;
+    const { agent_id: agent } = input;
+    const work = findWork(input, stages);
+    if (!work) return undefined;
+    const { issue, stage } = work;
     const result = findResult(report, stage.results);
     // The human reads the reason in the panel, once the issue is left to them.
     const isReady = stage.id === DELIVERY && result === READY;
@@ -203,6 +199,50 @@ function describeEnd(input, report, stages) {
             slices,
         },
     };
+}
+
+/**
+ * What one turn of an agent used. The skills of the orchestrator run in its own turn, so their tokens are
+ * part of Delivery.
+ * @param {HookInput} input
+ * @param {Stage[]} stages
+ * @returns {Entry[]}
+ */
+function describeUsage(input, stages) {
+    const { agent_id: agent, usage } = input;
+    const work = usage && findWork(input, stages);
+    if (!work) return [];
+    const { issue, stage } = work;
+    const { model } = usage;
+    const tokens = readTokens(usage);
+    return [
+        {
+            issue,
+            line: { issue: issue.number, stage: stage.id, event: "usage", agent, model, tokens },
+        },
+    ];
+}
+
+/**
+ * The issue and the stage that an agent works on.
+ * @param {HookInput} input
+ * @param {Stage[]} stages
+ * @returns {{ issue: Issue, stage: Stage } | undefined}
+ */
+function findWork(input, stages) {
+    const candidates = stages.filter((stage) => isNamed(input.agent_type, stage.worker));
+    if (candidates.length === 0) return undefined;
+    const issue = issueOfAgent(input, input.agent_id);
+    if (!issue) return undefined;
+    // Triage works in two stages, so the one that started last for this issue is meant.
+    const start = readLog(logPath(issue, input.session_id)).findLast(
+        (line) =>
+            line.event === "start" &&
+            line.issue === issue.number &&
+            candidates.some(({ id }) => id === line.stage),
+    );
+    const stage = candidates.find(({ id }) => id === start?.stage);
+    return stage && { issue, stage };
 }
 
 /**
