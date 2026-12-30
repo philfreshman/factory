@@ -251,8 +251,24 @@ describe("work within a stage", () => {
         expect(readWork()).toMatchObject([{ event: "push" }]);
     });
 
-    test("records a pull request of a repository that is named first", () => {
-        finishCommand("gh -R owner/repo pr create --fill", PULL_REQUEST);
+    test("records no push of somebody else to the default branch", () => {
+        git("push", "-q", "origin", "HEAD:refs/heads/main");
+        git("remote", "set-head", "origin", "main");
+        commit();
+        finishCommand("git push 2>&1 | tail -1", "error: failed to push some refs");
+        expect(readWork()).toEqual([]);
+
+        git("push", "-q", "-u", "origin", "feat/x");
+        finishCommand("bash -lc 'git push -u origin feat/x'");
+        expect(readWork()).toMatchObject([{ event: "push" }]);
+    });
+
+    test.each([
+        ["of a repository that is named first", "gh -R owner/repo pr create --fill"],
+        ["with the other word for it", "gh pr new --fill"],
+        ["in a substitution", 'url="$(gh pr create --title "A b" --fill)"; echo "$url"'],
+    ])("records a pull request %s", (_name, command) => {
+        finishCommand(command, PULL_REQUEST);
         expect(readWork()).toMatchObject([{ event: "pull-request", pr: PULL_REQUEST }]);
     });
 

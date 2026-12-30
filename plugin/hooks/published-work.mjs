@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { DELIVERY } from "./blueprint.mjs";
-import { fromProgram, GH_OPTIONS_WITH_VALUE, splitCommands, withoutOptions } from "./shell.mjs";
+import { GH_OPTIONS_WITH_VALUE, listPrograms, withoutOptions } from "./shell.mjs";
 
 /** @typedef {import("./progress.mjs").LogLine} LogLine */
 
@@ -15,7 +15,9 @@ import { fromProgram, GH_OPTIONS_WITH_VALUE, splitCommands, withoutOptions } fro
  */
 
 /** Most commands are neither, and need no closer look. */
-const MAY_PUBLISH = /\bpush\b|\bpr\b[^]*\bcreate\b/;
+const MAY_PUBLISH = /\bpush\b|\bpr\b[^]*\b(?:create|new)\b/;
+/** `gh` knows both words for it. */
+const CREATE_ACTIONS = new Set(["create", "new"]);
 const FOLDER_OPTION = "-C";
 const GIT_OPTIONS_WITH_VALUE = new Set([FOLDER_OPTION, "-c"]);
 const HOME_PREFIX = /^~(?=\/|$)/;
@@ -33,11 +35,11 @@ const SECOND_MS = 1000;
  */
 export function findAttempt(command, cwd) {
     if (!MAY_PUBLISH.test(command)) return undefined;
-    const programs = splitCommands(command).map(fromProgram);
+    const programs = listPrograms(command);
     const pushFolders = cwd ? findPushFolders(programs, cwd) : [];
     const hasPullRequest = programs.some(([program, ...args]) => {
-        const [topic, action] = withoutOptions(args, GH_OPTIONS_WITH_VALUE);
-        return program === "gh" && topic === "pr" && action === "create";
+        const [topic, action = ""] = withoutOptions(args, GH_OPTIONS_WITH_VALUE);
+        return program === "gh" && topic === "pr" && CREATE_ACTIONS.has(action);
     });
     return pushFolders.length > 0 || hasPullRequest ? { pushFolders, hasPullRequest } : undefined;
 }
@@ -90,17 +92,23 @@ export function findPush(folders, lines) {
 
 /**
  * The pushes of the commits that the worktree is built on. The last one may no longer be its newest
- * commit, when the same command has gone on after the push.
+ * commit, when the same command has gone on after the push. The default branch doesn't count: worktrees
+ * share these records, so a push to it can be from somebody else.
  * @param {string} folder
  * @returns {number[]} In milliseconds.
  */
 function listPushes(folder) {
-    const branches = runGit(
+    const refs = runGit(
         folder,
         "for-each-ref",
         "--merged=HEAD",
-        "--format=%(refname)",
+        "--format=%(refname) %(symref)",
         "refs/remotes",
+    ).map((line) => line.split(" "));
+    // Only `origin/HEAD` leads to another branch, the default one.
+    const defaults = new Set(refs.map(([, target]) => target).filter(Boolean));
+    const branches = refs.flatMap(([name = "", target]) =>
+        target || defaults.has(name) ? [] : [name],
     );
     // Without a branch, git would look at the history of HEAD.
     if (branches.length === 0) return [];

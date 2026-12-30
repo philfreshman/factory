@@ -271,7 +271,7 @@ describe("work within a stage", () => {
 
     test("shows the pull request and the last push while the stage runs", () => {
         const lines = log(...running, push(2), opened, push(4));
-        expect(activityOf(lines)).toBe("PR #153 open, last push 18:04");
+        expect(activityOf(lines)).toBe("PR #153, last push 18:04");
         expect(show(lines).issues[0]?.pr).toBe(pr);
         expect(activityOf(log(...running, push(2)))).toBe("Last push 18:02");
     });
@@ -291,17 +291,17 @@ describe("work within a stage", () => {
         const round = [...running, push(2), opened, end("implement", "pushed")];
         expect(activityOf(log(...round))).toBeUndefined();
         const review = [...round, start("review")];
-        expect(activityOf(log(...review))).toBe("PR #153 open");
+        expect(activityOf(log(...review))).toBe("PR #153");
         const next = [...review, end("review", "changes"), start("implement")];
-        expect(activityOf(log(...next))).toBe("PR #153 open");
+        expect(activityOf(log(...next))).toBe("PR #153");
         // The hook writes on its own, so the line of a push can come after the next start.
-        expect(activityOf(log(...next, push(2)))).toBe("PR #153 open");
-        expect(activityOf(log(...next, push(8)))).toBe("PR #153 open, last push 18:08");
+        expect(activityOf(log(...next, push(2)))).toBe("PR #153");
+        expect(activityOf(log(...next, push(8)))).toBe("PR #153, last push 18:08");
     });
 
     test("shows a pull request that only the report of its stage names", () => {
         const reported = { ...end("implement", "pushed"), pr };
-        expect(activityOf(log(...running, reported, start("review")))).toBe("PR #153 open");
+        expect(activityOf(log(...running, reported, start("review")))).toBe("PR #153");
     });
 
     test("doesn't call a pull request open that the human may have merged since", () => {
@@ -317,7 +317,7 @@ describe("work within a stage", () => {
     test("keeps the pull request open while its orchestrator waits for checks", () => {
         const waiting = [...running, opened, end("delivery")];
         const again = { ...start("delivery"), agent: "a1" };
-        expect(activityOf(log(...waiting, again, start("land")))).toBe("PR #153 open");
+        expect(activityOf(log(...waiting, again, start("land")))).toBe("PR #153");
     });
 
     test("tells when an agent was last active, without calling it stuck", () => {
@@ -328,9 +328,7 @@ describe("work within a stage", () => {
         expect(seen(27)).toBe("Last active 20 s ago");
         expect(seen(200)).toBe("Last active 3 min ago");
         const lines = log(...running, opened);
-        expect(activityOf(lines, { lastActive: START })).toBe(
-            "PR #153 open · Last active 3 min ago",
-        );
+        expect(activityOf(lines, { lastActive: START })).toBe("PR #153 · Last active 3 min ago");
     });
 
     test("isn't shown while nobody is at work, or for an issue without news", () => {

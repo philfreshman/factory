@@ -15,6 +15,7 @@ import {
     takePage,
     TRACK_COLOR,
 } from "./panel-parts.tsx";
+import { numberOfPullRequest } from "./progress.mjs";
 
 const NAME_COLUMNS = 13;
 const TIME_COLUMNS = 10;
@@ -26,7 +27,6 @@ const CLOCK_COLUMNS = 5;
 const HEAD_ROWS = 7;
 const TASK_ROWS = 5;
 const MIN_LOG_ROWS = 3;
-const PULL_REQUEST_NUMBER = /\d+$/;
 
 interface LogEntry {
     key: string;
@@ -72,11 +72,10 @@ export function drawIssue(issue: IssueView, columns: number, rows: number, conte
 }
 
 function drawLinks({ url, pr }: IssueView, { ui: { Box, Link } }: PanelContext) {
-    const number = PULL_REQUEST_NUMBER.exec(pr ?? "")?.[0];
     return (
         <Box gap="md">
             <Link href={url} label="Issue ↗" />
-            {pr && <Link href={pr} label={`Pull request #${number} ↗`} />}
+            {pr && <Link href={pr} label={`Pull request #${numberOfPullRequest(pr)} ↗`} />}
         </Box>
     );
 }

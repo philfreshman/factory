@@ -60,7 +60,7 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {string} [stage] The id of the stage it is at, or was at last.
  * @property {number} since When that stage started or ended, in milliseconds.
  * @property {Record<string, Visit>} visits By the id of the stage.
- * @property {boolean} hasOpenPullRequest Whether `pr` is known to be open. It can be from an earlier delivery.
+ * @property {boolean} hasCurrentPullRequest Whether `pr` is from this delivery. Land may have merged it already.
  * @property {number} [pushedAt] The last push in this round of its stage, in milliseconds.
  * @property {Round[]} history What it went through, except for the delivery as a whole.
  */
@@ -174,7 +174,7 @@ export function followRun(lines, stages, repositoryUrl) {
             if (line.stage === DELIVERY) followDelivery(run, issue, line, time, innerStages);
             else followStage(issue, line, line.stage, time, innerStages);
             if (!innerStages.has(line.stage)) followOuterRound(run, line, line.stage, time);
-            if (line.pr) Object.assign(issue, { pr: line.pr, hasOpenPullRequest: true });
+            if (line.pr) Object.assign(issue, { pr: line.pr, hasCurrentPullRequest: true });
         }
     }
     return run;
@@ -274,7 +274,7 @@ function followDelivery(run, issue, { event, result, reason, agent }, time, inne
     }
     run.stage = undefined;
     // After a result, the human may have merged or closed it.
-    if (issue.status !== "running") issue.hasOpenPullRequest = false;
+    if (issue.status !== "running") issue.hasCurrentPullRequest = false;
     if (!agent) {
         const history = issue.history.filter(({ stage }) => !innerStages.has(stage));
         Object.assign(issue, { visits: {}, history, stage: undefined, since: time });
@@ -321,7 +321,7 @@ function followStage(issue, { event, result }, stage, time, innerStages) {
 function followWork(run, { issue: number, pr, pushedAt }) {
     const issue = run.issues.find((other) => other.number === number);
     if (!issue) return;
-    if (pr) Object.assign(issue, { pr, hasOpenPullRequest: true });
+    if (pr) Object.assign(issue, { pr, hasCurrentPullRequest: true });
     const time = Date.parse(pushedAt ?? "");
     // The hook writes on its own, so the next stage may have started before this line.
     if (time >= issue.since) issue.pushedAt = time;
@@ -393,7 +393,7 @@ function newIssue(number, url) {
         status: "queued",
         since: 0,
         visits: {},
-        hasOpenPullRequest: false,
+        hasCurrentPullRequest: false,
         history: [],
     };
 }
@@ -779,7 +779,7 @@ function describeCurrentStage(issue, stages, { now, isAlive }) {
 }
 
 /**
- * What goes on within the current stage, such as `PR #153 open, last push 10:49 · Last active 20 s ago`.
+ * What goes on within the current stage, such as `PR #153, last push 10:49 · Last active 20 s ago`.
  * An agent can be quiet for minutes during a long test run, so this never calls it stuck.
  * @param {IssueProgress} issue
  * @param {RunProgress} run
@@ -797,11 +797,16 @@ function describeActivity(issue, { utcOffset }, { now, isAlive, lastActive }) {
  * @param {IssueProgress} issue
  * @param {number} utcOffset
  */
-function describeWork({ pr, hasOpenPullRequest, pushedAt }, utcOffset) {
-    const opened = hasOpenPullRequest && pr && `PR #${PULL_REQUEST_NUMBER.exec(pr)?.[0]} open`;
-    if (!pushedAt) return opened || undefined;
+function describeWork({ pr, hasCurrentPullRequest, pushedAt }, utcOffset) {
+    const name = hasCurrentPullRequest && pr && `PR #${numberOfPullRequest(pr)}`;
+    if (!pushedAt) return name || undefined;
     const clock = formatClock(pushedAt, utcOffset);
-    return opened ? `${opened}, last push ${clock}` : `Last push ${clock}`;
+    return name ? `${name}, last push ${clock}` : `Last push ${clock}`;
+}
+
+/** @param {string} url */
+export function numberOfPullRequest(url) {
+    return PULL_REQUEST_NUMBER.exec(url)?.[0];
 }
 
 /** @param {number} milliseconds */

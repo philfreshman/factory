@@ -75,10 +75,23 @@ const TRANSCRIPT_HEAD_BYTES = 1024 * 1024;
 /**
  * The lines that an event adds to the logbook, without their time.
  * @param {HookInput} input
+ * @returns {Entry[]}
+ */
+export function describeEvent(input) {
+    // Most events are commands, and they need no blueprint.
+    if (input.tool_name === COMMAND_TOOL) return describeCommand(input);
+    const blueprint = new URL("../factory.yaml", import.meta.url);
+    const entry = describeStep(input, readStages(readFileSync(blueprint, "utf8")));
+    return entry ? [entry] : [];
+}
+
+/**
+ * What an event tells about the stages or the queue.
+ * @param {HookInput} input
  * @param {Stage[]} stages
  * @returns {Entry | undefined}
  */
-export function describeEvent(input, stages) {
+function describeStep(input, stages) {
     const { hook_event_name: event, tool_name: tool } = input;
     if (event === "SubagentStop") {
         return describeEnd(input, textOf(input.last_assistant_message), stages);
@@ -377,13 +390,7 @@ export function formatTime(date) {
 
 /** @param {HookInput} input */
 function record(input) {
-    if (input.tool_name === COMMAND_TOOL) {
-        for (const entry of describeCommand(input)) write(entry, input);
-        return;
-    }
-    const blueprint = new URL("../factory.yaml", import.meta.url);
-    const entry = describeEvent(input, readStages(readFileSync(blueprint, "utf8")));
-    if (entry) write(entry, input);
+    for (const entry of describeEvent(input)) write(entry, input);
 }
 
 /**

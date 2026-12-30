@@ -209,10 +209,10 @@ for (const surface of ["desktop", "terminal"] as const) {
         session.log += line(1, { event: "pull-request", issue: 64, agent: "a1", pr });
         session.lastActive = START + MINUTE;
         await clock.advance(POLL);
-        expect(await hasText("PR #153 open, last push 19:01 · Active now")).toBe(true);
+        expect(await hasText("PR #153, last push 19:01 · Active now")).toBe(true);
 
         await clock.advance(MINUTE);
-        expect(await hasText("PR #153 open, last push 19:01 · Last active 1 min ago")).toBe(true);
+        expect(await hasText("PR #153, last push 19:01 · Last active 1 min ago")).toBe(true);
         await panel.unmount();
     });
 }

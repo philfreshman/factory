@@ -37,6 +37,7 @@ describe("asks a human", () => {
         "timeout 60 gh release create v1",
         "bash -c 'gh release create v1'",
         "bash -e -c 'gh release create v1'",
+        'url="$(gh release create v1)"; echo "$url"',
         "cat > notes.md <<'EOF'\nText\nEOF\ngh release create v1",
     ])("%s", (command) => {
         expect(reasonToAsk(command)).toBeTypeOf("string");
@@ -65,6 +66,8 @@ describe("lets through", () => {
         "echo gh release create v1",
         "git commit -F - <<'EOF'\ndocs: gates\n\ngh release create v1\nEOF",
         "bash deploy.sh",
+        "echo 'run $(gh release create v1)'",
+        'echo "run \\$(gh release create v1)"',
     ])("%s", (command) => {
         expect(reasonToAsk(command)).toBeUndefined();
     });

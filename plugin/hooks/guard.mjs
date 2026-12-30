@@ -4,9 +4,7 @@
 
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { fromProgram, GH_OPTIONS_WITH_VALUE, splitCommands, withoutOptions } from "./shell.mjs";
-
-const SHELLS = new Set(["bash", "sh", "zsh"]);
+import { GH_OPTIONS_WITH_VALUE, listPrograms, withoutOptions } from "./shell.mjs";
 
 /** Words of `gh` commands that a human decides on. */
 const GH_GATES = [
@@ -66,25 +64,11 @@ function isWrite(args) {
  * @returns {string | undefined}
  */
 export function reasonToAsk(command) {
-    for (const words of splitCommands(command)) {
-        const [program = "", ...args] = fromProgram(words);
-        const reason = program === "gh" ? reasonForGh(args) : reasonForShell(program, args);
+    for (const [program, ...args] of listPrograms(command)) {
+        const reason = program === "gh" ? reasonForGh(args) : undefined;
         if (reason) return reason;
     }
     return undefined;
-}
-
-/**
- * Looks into the script of `bash -c '<script>'`.
- * @param {string} program
- * @param {string[]} args
- * @returns {string | undefined}
- */
-function reasonForShell(program, args) {
-    if (!SHELLS.has(program)) return undefined;
-    const option = args.findIndex((word) => /^-\w*c$/.test(word));
-    const script = option === -1 ? undefined : args[option + 1];
-    return script && reasonToAsk(script);
 }
 
 async function main() {
