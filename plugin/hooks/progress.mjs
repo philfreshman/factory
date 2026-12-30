@@ -75,8 +75,6 @@ import { DELIVERY } from "./blueprint.mjs";
  * @property {number} since When `stage` started, in milliseconds.
  * @property {number} start When the run began, in milliseconds.
  * @property {number} lastEvent In milliseconds.
- * @property {Round[]} outerRounds The stages outside of Delivery. Clarify is one round for all issues.
- * @property {Round} [outerRound] The last of them, until something else starts.
  * @property {number} utcOffset How far the clock of the human is ahead of UTC, in milliseconds.
  */
 
@@ -117,9 +115,6 @@ const PULL_REQUEST_NUMBER = /\d+$/;
 const UTC_OFFSET = /([+-])(\d\d):(\d\d)$/;
 /** Where the time of day stands in an ISO time, such as `19:04`. */
 const CLOCK_RANGE = /** @type {const} */ ([11, 16]);
-/** How far the times on the axis of a run may be apart, in minutes. */
-const TICK_STEPS = [5, 10, 15, 30, 60, 120, 240, 480, 1440];
-const MAX_TICKS = 6;
 
 /**
  * @param {string} text
@@ -151,7 +146,6 @@ export function followRun(lines, stages, repositoryUrl) {
         since: 0,
         start: 0,
         lastEvent: 0,
-        outerRounds: [],
         utcOffset: 0,
     };
     const innerStages = new Set(stages.filter(({ isInner }) => isInner).map(({ id }) => id));
@@ -168,59 +162,15 @@ export function followRun(lines, stages, repositoryUrl) {
             followWork(run, line);
         } else if (line.issue === undefined) {
             Object.assign(run, { stage: line.stage, since: time, isEnded: false });
-            if (line.stage) startOuterRound(run, line.stage, time);
         } else if (line.stage) {
             const issue = findOrAdd(run, line.issue, repositoryUrl);
             if (line.event === "start") run.isEnded = false;
             if (line.stage === DELIVERY) followDelivery(run, issue, line, time, innerStages);
             else followStage(issue, line, line.stage, time, innerStages);
-            if (!innerStages.has(line.stage)) followOuterRound(run, line, line.stage, time);
             if (line.pr) Object.assign(issue, { pr: line.pr, hasCurrentPullRequest: true });
         }
     }
     return run;
-}
-
-/**
- * Clarify looks at the issues side by side, so all of them together are one round.
- * @param {RunProgress} run
- * @param {LogLine} line
- * @param {string} stage
- * @param {number} time
- */
-function followOuterRound(run, { event }, stage, time) {
-    if (stage === DELIVERY) {
-        if (event === "start") endOuterRound(run, time);
-    } else if (event === "start") {
-        startOuterRound(run, stage, time);
-    } else if (run.outerRound?.stage === stage) {
-        run.outerRound.end = time;
-    }
-}
-
-/**
- * @param {RunProgress} run
- * @param {string} stage
- * @param {number} time
- */
-function startOuterRound(run, stage, time) {
-    if (run.outerRound?.stage === stage) {
-        run.outerRound.end = undefined;
-        return;
-    }
-    endOuterRound(run, time);
-    const round = run.outerRounds.filter((other) => other.stage === stage).length + 1;
-    run.outerRound = { stage, round, start: time };
-    run.outerRounds.push(run.outerRound);
-}
-
-/**
- * @param {RunProgress} run
- * @param {number} time
- */
-function endOuterRound(run, time) {
-    if (run.outerRound) run.outerRound.end ??= time;
-    run.outerRound = undefined;
 }
 
 /**
@@ -232,7 +182,7 @@ function endOuterRound(run, time) {
 function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
     const isNewRun = run.isEnded && !isEnded;
     if (isNewRun) {
-        Object.assign(run, { issues: [], start: time, outerRounds: [], outerRound: undefined });
+        Object.assign(run, { issues: [], start: time });
         noted.clear();
     }
     const queued = issues.map(({ number, title, url, result }) => {
@@ -247,10 +197,7 @@ function readQueue(run, { isEnded = false, issues = [] }, noted, time) {
     const others = run.issues.filter((issue) => !queued.includes(issue) && issue.visits[DELIVERY]);
     run.issues = [...others, ...queued];
     run.isEnded = isEnded;
-    if (isEnded) {
-        run.stage = undefined;
-        endOuterRound(run, time);
-    }
+    if (isEnded) run.stage = undefined;
 }
 
 /**
@@ -425,10 +372,6 @@ export function createView(run, stages, session) {
         isGoingOn: session.isAlive && !run.isEnded,
         isEnded: run.isEnded,
         repository: run.repository,
-        start: run.start,
-        end,
-        ticks: listTicks(run, end),
-        outerRounds: run.outerRounds.map((round) => describeRoundOf(round, run, stages, end)),
         summary: summarize(run, session),
         outerStage: describeOuterStage(run, stages, session),
         issues: sortIssues(run).map((issue) => {
@@ -509,29 +452,11 @@ function describeRoundOf({ stage, round, start, end, result }, { utcOffset }, st
         color,
         round,
         start,
-        end: last,
         from: formatClock(start, utcOffset),
         to: end === undefined ? undefined : formatClock(end, utcOffset),
         time: formatDuration(last - start),
         result,
     };
-}
-
-/**
- * Round times of day, as few as the axis has room for.
- * @param {RunProgress} run
- * @param {number} end
- */
-function listTicks({ start, utcOffset }, end) {
-    const minutes = (end - start) / MINUTE_MS;
-    const step = TICK_STEPS.find((one) => minutes / one <= MAX_TICKS) ?? TICK_STEPS.at(-1) ?? 1;
-    const stepMs = step * MINUTE_MS;
-    const first = Math.ceil((start + utcOffset) / stepMs) * stepMs - utcOffset;
-    const count = Math.max(0, Math.floor((end - first) / stepMs) + 1);
-    return Array.from({ length: count }, (_, index) => {
-        const time = first + index * stepMs;
-        return { time, label: formatClock(time, utcOffset) };
-    });
 }
 
 /** @param {string} time Such as `2026-12-27T19:09:05+01:00`. */
