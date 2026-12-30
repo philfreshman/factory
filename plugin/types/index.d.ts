@@ -60,6 +60,8 @@ export type IssueView = {
     /** The stage it is at, or what became of it. */
     headline: string;
     detail?: string;
+    /** What goes on within its stage, such as `PR #153 open, last push 10:49 · Active now`. */
+    activity?: string;
     /** In the current stage while it runs, and for the whole issue after that. */
     time?: string;
     /** Empty until an orchestrator has the issue. */

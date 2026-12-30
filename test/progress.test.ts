@@ -8,6 +8,7 @@ import {
     isAtWork,
     type LogLine,
     readLines,
+    type Session,
 } from "../plugin/hooks/progress.mjs";
 
 const REPOSITORY = "https://github.com/owner/repo";
@@ -23,7 +24,7 @@ const log = (...lines: Omit<LogLine, "time">[]): LogLine[] =>
     }));
 
 /** The view one minute after the last line. */
-function show(lines: LogLine[], session: { isAlive?: boolean; isAsking?: boolean } = {}) {
+function show(lines: LogLine[], session: Partial<Session> = {}) {
     const now = START + lines.length * MINUTE;
     const run = followRun(lines, stages, REPOSITORY);
     return createView(run, stages, { now, isAlive: true, isAsking: false, ...session });
@@ -257,6 +258,66 @@ describe("an issue", () => {
             "Start",
         ]);
         expect(statesOf(lines).Implement).toBe("paused");
+    });
+});
+
+describe("work within a stage", () => {
+    const pr = `${REPOSITORY}/pull/153`;
+    const at = (minute: number) => new Date(START + minute * MINUTE).toISOString();
+    const push = (minute: number) => ({ event: "push" as const, issue: 64, pushedAt: at(minute) });
+    const opened = { event: "pull-request" as const, issue: 64, pr };
+    const running = [start("delivery"), start("implement")];
+    const activityOf = (lines: LogLine[], session = {}) => show(lines, session).issues[0]?.activity;
+
+    test("shows the pull request and the last push while the stage runs", () => {
+        const lines = log(...running, push(2), opened, push(4));
+        expect(activityOf(lines)).toBe("PR #153 open, last push 18:04");
+        expect(show(lines).issues[0]?.pr).toBe(pr);
+        expect(activityOf(log(...running, push(2)))).toBe("Last push 18:02");
+    });
+
+    test("changes neither the stage nor its result or its rounds", () => {
+        const rest = [end("implement", "pushed"), start("review")];
+        const [withWork, without] = [
+            [...running, push(2), opened, ...rest],
+            [...running, queue({ 64: undefined }), queue({ 64: undefined }), ...rest],
+        ].map((lines) => show(log(...lines)).issues[0]);
+        expect(withWork?.steps).toEqual(without?.steps);
+        expect(withWork?.rounds).toEqual(without?.rounds);
+        expect(withWork?.headline).toBe("Review");
+    });
+
+    test("belongs to the round it was done in", () => {
+        const round = [...running, push(2), opened, end("implement", "pushed")];
+        expect(activityOf(log(...round))).toBeUndefined();
+        const next = [...round, start("review"), end("review", "changes"), start("implement")];
+        expect(activityOf(log(...next))).toBeUndefined();
+        // The hook writes on its own, so the line of a push can come after the next start.
+        expect(activityOf(log(...next, push(2)))).toBeUndefined();
+        expect(activityOf(log(...next, push(8)))).toBe("PR #153 open, last push 18:08");
+    });
+
+    test("tells when an agent was last active, without calling it stuck", () => {
+        const now = START + 2 * MINUTE;
+        const seen = (seconds: number) =>
+            activityOf(log(...running), { lastActive: now - seconds * 1000 });
+        expect(seen(4)).toBe("Active now");
+        expect(seen(27)).toBe("Last active 20 s ago");
+        expect(seen(200)).toBe("Last active 3 min ago");
+        const lines = log(...running, opened);
+        expect(activityOf(lines, { lastActive: START })).toBe(
+            "PR #153 open · Last active 3 min ago",
+        );
+    });
+
+    test("isn't shown while nobody is at work, or for an issue without news", () => {
+        const lines = log(...running, push(2), opened);
+        expect(activityOf(lines, { isAlive: false, lastActive: START })).toBeUndefined();
+        expect(activityOf(log(...running))).toBeUndefined();
+    });
+
+    test("of an issue that the run doesn't know adds none", () => {
+        expect(show(log(...running, { ...push(2), issue: 99 })).issues).toHaveLength(1);
     });
 });
 

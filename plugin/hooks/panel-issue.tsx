@@ -39,8 +39,10 @@ interface LogEntry {
 
 export function drawIssue(issue: IssueView, columns: number, rows: number, context: PanelContext) {
     const { Box, Text } = context.ui;
-    const { number, title, status, headline, detail, time, steps, task } = issue;
-    const taken = HEAD_ROWS + steps.length + (task ? TASK_ROWS : 0);
+    const { number, title, status, headline, detail, time, activity, steps, task } = issue;
+    // A narrow panel breaks this line, so that the time at its end isn't cut off.
+    const activityRows = Math.ceil((activity?.length ?? 0) / columns);
+    const taken = HEAD_ROWS + activityRows + steps.length + (task ? TASK_ROWS : 0);
     return (
         <Box flexDirection="column" gap={gapOf(context)}>
             <Box flexDirection="column">
@@ -55,6 +57,11 @@ export function drawIssue(issue: IssueView, columns: number, rows: number, conte
                         {[detail, time].filter(Boolean).join(" · ")}
                     </Text>
                 </Box>
+                {activity && (
+                    <Text dimColor tabular>
+                        {activity}
+                    </Text>
+                )}
                 {drawLinks(issue, context)}
             </Box>
             {task && drawTask(task, issue, context)}

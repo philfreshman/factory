@@ -6,6 +6,8 @@ import { expect, mock, test } from "claude-code/testing";
 const HOME = "/home/me";
 const SESSION = "s1";
 const LOG = `${HOME}/.claude/factory/runs/owner/repo/${SESSION}.jsonl`;
+const TRANSCRIPT = `${HOME}/.claude/projects/p/${SESSION}.jsonl`;
+const AGENT_TRANSCRIPT = `${HOME}/.claude/projects/p/${SESSION}/subagents/agent-a1.jsonl`;
 const START = Date.parse("2026-12-27T19:00:00Z");
 const MINUTE = 60_000;
 const POLL = 3000;
@@ -75,6 +77,8 @@ function mockSession(on: On, log: string) {
         openedPanels: [] as { id: string; placement?: string }[],
         typed: "",
         toasts: [] as string[],
+        /** When the agent last wrote to its transcript. */
+        lastActive: undefined as number | undefined,
     };
     const folders: Record<string, string> = { runs: "owner", owner: "repo" };
     const clock = mock.clock(on, { now: START + MINUTE });
@@ -82,7 +86,10 @@ function mockSession(on: On, log: string) {
     mock.env(on, { HOME });
     on("session.start", (_, e) => ({ cwd: e.cwd }));
     on("session.id", () => ({ value: SESSION }));
-    on("session.info", () => ({ value: { state: { status: "idle" } } }) as never);
+    on(
+        "session.info",
+        () => ({ value: { state: { status: "idle" }, transcriptPath: TRANSCRIPT } }) as never,
+    );
     on("agent.list", () => ({ value: session.agents }) as never);
     on("command.register", (_, e) => ({ value: { command: e.name } }));
     on("ui.open", (_, e) => {
@@ -99,7 +106,13 @@ function mockSession(on: On, log: string) {
         return { value: undefined } as never;
     });
     on("fs.exists", (_, e) => ({ value: e.path === LOG || e.path.endsWith("/runs") }));
-    on("fs.stat", () => ({ value: { mtimeMs: 1, size: 1, kind: "file" } }) as never);
+    on("fs.stat", (_, e) => {
+        if (e.path !== AGENT_TRANSCRIPT) {
+            return { value: { mtimeMs: 1, size: 1, kind: "file" } } as never;
+        }
+        if (session.lastActive === undefined) throw new Error("ENOENT");
+        return { value: { mtimeMs: session.lastActive, size: 1, kind: "file" } } as never;
+    });
     on("fs.list", (_, e) => {
         const name = folders[e.path.split("/").at(-1) ?? ""];
         return { value: name ? [{ name, kind: "dir" }] : [] } as never;
@@ -177,6 +190,29 @@ for (const surface of ["desktop", "terminal", "vscode", "mobile"] as const) {
         for (const text of ["NOW", "NEXT", "LOGBOOK", "Implement started"]) {
             expect((await panel.find({ type: "Text", text }))?.text).toBe(text);
         }
+        await panel.unmount();
+    });
+}
+
+for (const surface of ["desktop", "terminal"] as const) {
+    test(`the running stage shows what its agent published and when it was active (${surface})`, async ($, on) => {
+        const { session, clock } = mockSession(on, START_LINES + IMPLEMENT_LINE);
+        await $.session.start(DESKTOP);
+        await clock.advance(POLL);
+        const panel = await $.ui.mount({ ...PANEL, surface });
+        const hasText = async (text: string) => Boolean(await panel.find({ type: "Text", text }));
+        expect(await hasText("LOGBOOK")).toBe(true);
+
+        const pr = "https://github.com/owner/repo/pull/153";
+        const pushedAt = new Date(START + MINUTE).toISOString();
+        session.log += line(1, { event: "push", issue: 64, agent: "a1", pushedAt });
+        session.log += line(1, { event: "pull-request", issue: 64, agent: "a1", pr });
+        session.lastActive = START + MINUTE;
+        await clock.advance(POLL);
+        expect(await hasText("PR #153 open, last push 19:01 · Active now")).toBe(true);
+
+        await clock.advance(MINUTE);
+        expect(await hasText("PR #153 open, last push 19:01 · Last active 1 min ago")).toBe(true);
         await panel.unmount();
     });
 }
